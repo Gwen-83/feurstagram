@@ -1,0 +1,6 @@
+{
+  "versionCode": 2,
+  "versionName": "1.0.1",
+  "apkUrl": "https://pub-8fc93b304f734838871d16cf8dfe2dc5.r2.dev/feurstagram.apk",
+  "releaseNotes": "Version 1.0.1 : suppression du message de suivi du compte Feurstagram et du bouton Support dans les paramètres."
+}

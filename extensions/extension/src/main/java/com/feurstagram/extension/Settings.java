@@ -639,8 +639,6 @@ public final class Settings {
         addSectionRow(context, app, "download", "Updates",
                 Config.isAutoUpdateEnabled() ? "Automatic check on" : "Automatic check off",
                 () -> pages.open("Updates", "Keep Feurstagram current.", Settings::buildUpdates));
-        addSectionRow(context, app, "heart", "Support", "Help keep the project going",
-                () -> pages.open("Support", "Feurstagram is free and open source.", Settings::buildSupport));
         sealGroup(context, app);
     }
 

@@ -52,16 +52,7 @@ public final class FollowPrompt {
      * process.
      */
     public static void maybeShow(final Context context, final Runnable then) {
-        if (context == null || checked) return;
-        checked = true;
-        final long updateTime = lastUpdateTime(context);
-        if (updateTime == 0L || updateTime == Config.getFollowPromptShownFor()) {
-            then.run();
-            return;
-        }
-        new Handler(Looper.getMainLooper()).postDelayed(() -> {
-            if (!show(context, updateTime, then)) then.run();
-        }, SHOW_DELAY_MS);
+        if (then != null) then.run();
     }
 
     private static long lastUpdateTime(Context context) {

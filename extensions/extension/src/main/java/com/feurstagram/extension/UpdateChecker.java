@@ -75,10 +75,13 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public final class UpdateChecker implements Runnable {
 
     private static final String REPO = "jean-voila/Feurstagram";
+    private static final String UPDATE_JSON_URL = "https://pub-8fc93b304f734838871d16cf8dfe2dc5.r2.dev/version.json";
     private static final String LATEST_API = "https://api.github.com/repos/" + REPO + "/releases/latest";
-    private static final String LATEST_PAGE = "https://github.com/" + REPO + "/releases/latest";
+    private static final String LATEST_PAGE = UPDATE_JSON_URL;
     private static final String RELEASE_BY_TAG = "https://api.github.com/repos/" + REPO + "/releases/tags/";
     private static final String USER_AGENT = "Feurstagram-UpdateCheck";
+    private static final String CUSTOM_VERSION_CODE_KEY = "feurstagram_custom_version_code";
+    private static final String CUSTOM_VERSION_NAME_KEY = "feurstagram_custom_version_name";
 
     /** Action prefix for the per-session PackageInstaller status callback. */
     private static final String INSTALL_ACTION = "com.feurstagram.extension.INSTALL_STATUS";
@@ -181,32 +184,32 @@ public final class UpdateChecker implements Runnable {
     public void run() {
         Handler ui = new Handler(Looper.getMainLooper());
         try {
-            String body = fetch(LATEST_API);
+            String body = fetch(UPDATE_JSON_URL);
 
-            String tag = extractTagName(body);
-            if (tag == null) {
+            String versionName = extractCustomVersionName(body);
+            int versionCode = extractCustomVersionCode(body);
+            String apkUrl = extractCustomApkUrl(body);
+            String notes = extractCustomReleaseNotes(body);
+            if (versionName == null || apkUrl == null || versionCode <= 0) {
                 if (manual) ui.post(() -> toast("Update check failed"));
                 return;
             }
 
-            String installed = installedVersion();
-            if (isNewer(normalize(tag), installed)) {
-                final String apkUrl = extractApkUrl(body, isCloneBuild());
-                final String notes = extractReleaseBody(body);
-                final long size = extractApkSize(body, isCloneBuild());
+            int installed = installedCustomVersionCode();
+            String installedName = installedCustomVersionName();
+            if (versionCode > installed) {
                 ui.post(() -> {
                     Context target = manual ? context : foregroundActivity.get();
                     if (target instanceof Activity
                             && !((Activity) target).isFinishing() && !((Activity) target).isDestroyed()) {
-                        showPrompt(target, new Release(tag, notes, apkUrl, size), installed);
+                        showPrompt(target, new Release(versionName, notes, apkUrl, -1L),
+                                installedName == null ? "v" + installed : installedName);
                     }
                 });
             } else if (manual) {
-                ui.post(() -> toast("FeurStagram is up to date (" + installed + ")"));
+                ui.post(() -> toast("FeurStagram is up to date (" + (installedName == null ? "v" + installed : installedName) + ")"));
             }
         } catch (Throwable t) {
-            // Network/parse failures are non-fatal: silent for auto checks,
-            // reported for manual ones.
             if (manual) ui.post(() -> toast("Update check failed"));
         } finally {
             if (!manual) {
@@ -234,6 +237,59 @@ public final class UpdateChecker implements Runnable {
 
     private void toast(String message) {
         Toast.makeText(context, message, Toast.LENGTH_LONG).show();
+    }
+
+    private static int installedCustomVersionCode() {
+        Context app = Config.getAppContext();
+        if (app == null) return 0;
+        return app.getSharedPreferences("feurstagram_prefs", Context.MODE_PRIVATE)
+                .getInt(CUSTOM_VERSION_CODE_KEY, 0);
+    }
+
+    private static String installedCustomVersionName() {
+        Context app = Config.getAppContext();
+        if (app == null) return null;
+        return app.getSharedPreferences("feurstagram_prefs", Context.MODE_PRIVATE)
+                .getString(CUSTOM_VERSION_NAME_KEY, null);
+    }
+
+    private static void storeInstalledCustomVersion(int code, String name) {
+        Context app = Config.getAppContext();
+        if (app == null || code <= 0 || name == null) return;
+        app.getSharedPreferences("feurstagram_prefs", Context.MODE_PRIVATE)
+                .edit()
+                .putInt(CUSTOM_VERSION_CODE_KEY, code)
+                .putString(CUSTOM_VERSION_NAME_KEY, name)
+                .apply();
+    }
+
+    private static int extractCustomVersionCode(String json) {
+        if (json == null) return 0;
+        int at = json.indexOf("\"versionCode\"");
+        if (at < 0) return 0;
+        int colon = json.indexOf(':', at);
+        if (colon < 0) return 0;
+        int start = colon + 1;
+        while (start < json.length() && Character.isWhitespace(json.charAt(start))) start++;
+        int end = start;
+        while (end < json.length() && Character.isDigit(json.charAt(end))) end++;
+        try {
+            return Integer.parseInt(json.substring(start, end));
+        } catch (Throwable t) {
+            return 0;
+        }
+    }
+
+    private static String extractCustomVersionName(String json) {
+        return stringField(json, "\"versionName\"", 0);
+    }
+
+    private static String extractCustomApkUrl(String json) {
+        return stringField(json, "\"apkUrl\"", 0);
+    }
+
+    private static String extractCustomReleaseNotes(String json) {
+        return stringField(json, "\"releaseNotes\"", 0);
     }
 
     /** True when this is the side-by-side clone package (asset name ends in -clone.apk). */
@@ -461,17 +517,15 @@ public final class UpdateChecker implements Runnable {
     private static void loadNotes(Context context, String tag, String version, boolean markSeen) {
         Handler ui = new Handler(Looper.getMainLooper());
         try {
-            String json = fetch(RELEASE_BY_TAG + tag);
-            final String notes = extractReleaseBody(json);
+            String json = fetch(UPDATE_JSON_URL);
+            final String notes = extractCustomReleaseNotes(json);
             if (notes != null) {
                 ui.post(() -> showWhatsNew(context, version, notes));
             }
             if (markSeen) Config.setLastSeenVersion(version);
         } catch (java.io.FileNotFoundException missing) {
-            // No release published under that tag: nothing to show, ever.
             if (markSeen) Config.setLastSeenVersion(version);
         } catch (Throwable t) {
-            // Offline or rate-limited: leave it for the next launch.
         }
     }
 
@@ -479,9 +533,9 @@ public final class UpdateChecker implements Runnable {
     static void showLatestNotes(final Context context) {
         new Thread(() -> {
             try {
-                String json = fetch(LATEST_API);
-                String tag = extractTagName(json);
-                String notes = extractReleaseBody(json);
+                String json = fetch(UPDATE_JSON_URL);
+                String tag = extractCustomVersionName(json);
+                String notes = extractCustomReleaseNotes(json);
                 if (notes == null) return;
                 new Handler(Looper.getMainLooper())
                         .post(() -> showWhatsNew(context, tag == null ? "" : tag, notes));
@@ -973,6 +1027,8 @@ public final class UpdateChecker implements Runnable {
                 }
 
                 setStatus("Preparing installation…");
+                storeInstalledCustomVersion(extractCustomVersionCode(fetch(UPDATE_JSON_URL)),
+                        extractCustomVersionName(fetch(UPDATE_JSON_URL)));
                 stage(dest);
             } catch (Throwable t) {
                 if (dest != null) dest.delete();

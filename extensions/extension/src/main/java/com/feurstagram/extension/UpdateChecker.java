@@ -82,6 +82,8 @@ public final class UpdateChecker implements Runnable {
     private static final String USER_AGENT = "Feurstagram-UpdateCheck";
     private static final String CUSTOM_VERSION_CODE_KEY = "feurstagram_custom_version_code";
     private static final String CUSTOM_VERSION_NAME_KEY = "feurstagram_custom_version_name";
+    private static final int CURRENT_CUSTOM_VERSION_CODE = 3;
+    private static final String CURRENT_CUSTOM_VERSION_NAME = "1.0.2";
 
     /** Action prefix for the per-session PackageInstaller status callback. */
     private static final String INSTALL_ACTION = "com.feurstagram.extension.INSTALL_STATUS";
@@ -241,16 +243,26 @@ public final class UpdateChecker implements Runnable {
 
     private static int installedCustomVersionCode() {
         Context app = Config.getAppContext();
-        if (app == null) return 0;
-        return app.getSharedPreferences("feurstagram_prefs", Context.MODE_PRIVATE)
+        if (app == null) return CURRENT_CUSTOM_VERSION_CODE;
+        int value = app.getSharedPreferences("feurstagram_prefs", Context.MODE_PRIVATE)
                 .getInt(CUSTOM_VERSION_CODE_KEY, 0);
+        if (value <= 0) {
+            storeInstalledCustomVersion(CURRENT_CUSTOM_VERSION_CODE, CURRENT_CUSTOM_VERSION_NAME);
+            return CURRENT_CUSTOM_VERSION_CODE;
+        }
+        return value;
     }
 
     private static String installedCustomVersionName() {
         Context app = Config.getAppContext();
-        if (app == null) return null;
-        return app.getSharedPreferences("feurstagram_prefs", Context.MODE_PRIVATE)
+        if (app == null) return CURRENT_CUSTOM_VERSION_NAME;
+        String value = app.getSharedPreferences("feurstagram_prefs", Context.MODE_PRIVATE)
                 .getString(CUSTOM_VERSION_NAME_KEY, null);
+        if (value == null || value.trim().isEmpty()) {
+            storeInstalledCustomVersion(CURRENT_CUSTOM_VERSION_CODE, CURRENT_CUSTOM_VERSION_NAME);
+            return CURRENT_CUSTOM_VERSION_NAME;
+        }
+        return value;
     }
 
     private static void storeInstalledCustomVersion(int code, String name) {

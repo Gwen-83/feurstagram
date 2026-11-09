@@ -1175,7 +1175,17 @@ public final class UpdateChecker implements Runnable {
                 }
                 updateInFlight = false;
                 apk.delete();
-                if (statusCode == PackageInstaller.STATUS_SUCCESS) return;
+                if (statusCode == PackageInstaller.STATUS_SUCCESS) {
+                    try {
+                        Toast.makeText(c, "Update installed. Restarting Instagram…", Toast.LENGTH_LONG).show();
+                    } catch (Throwable ignored) {
+                    }
+                    try {
+                        CacheCleaner.clearAndRestart(c.getApplicationContext());
+                    } catch (Throwable ignored) {
+                    }
+                    return;
+                }
                 // A cancelled install is a choice, not an error worth a stack of
                 // toasts; anything else gets the platform's own message.
                 String message = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE);

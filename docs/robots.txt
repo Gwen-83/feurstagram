@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://jean-voila.github.io/FeurStagram/sitemap.xml
+Sitemap: https://Gwen-83.github.io/feurstagram/sitemap.xml

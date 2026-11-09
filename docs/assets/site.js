@@ -3,7 +3,7 @@
 // latest APKs. Pages work without it: counts stay hidden, buttons keep their
 // "latest release" link.
 (function () {
-    var API = 'https://api.github.com/repos/jean-voila/FeurStagram/releases?per_page=100';
+    var API = 'https://api.github.com/repos/Gwen-83/feurstagram/releases?per_page=100';
     var CACHE_KEY = 'feurstagram-releases-v1';
     var CACHE_MS = 10 * 60 * 1000;
 

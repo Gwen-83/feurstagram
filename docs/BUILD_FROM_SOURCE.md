@@ -18,7 +18,7 @@ you inspect the patches and avoid trusting a prebuilt APK.
 
 1. Clone the repository.
    ```sh
-   git clone https://github.com/jean-voila/Feurstagram.git
+   git clone https://github.com/Gwen-83/feurstagram.git
    cd Feurstagram
    ```
 

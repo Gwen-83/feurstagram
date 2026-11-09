@@ -70,8 +70,8 @@ public final class Config {
         SharedPreferences prefs = prefs();
         if (prefs == null) return;
         prefs.edit().putBoolean(key, value).apply();
-        if (!sApplyingDefaultMode && !"custom".equals(getDefaultMode())) {
-            persistDefaultMode("custom");
+        if (!sApplyingDefaultMode) {
+            syncDefaultModeToCustomIfOutsidePresets();
         }
     }
 
@@ -198,12 +198,12 @@ public final class Config {
      * the mode simply does not apply then. See {@link Quoicouview}.
      */
     public static boolean isQuoicouviewEnabled() {
-        return getBlocked("quoicouview_mode", false) && isQuoicouviewAvailable();
+        return false;
     }
 
     /** False while the permanent lock keeps the Messages icon hidden. */
     public static boolean isQuoicouviewAvailable() {
-        return !(isHardcoreMode() && !getBlocked("nav_show_direct", true));
+        return false;
     }
 
     /** Whether the card presenting Quoicouview mode has been shown on this installation. */
@@ -411,9 +411,37 @@ public final class Config {
         SharedPreferences prefs = prefs();
         if (prefs == null) return;
         prefs.edit().putString("landing_page", value).apply();
-        if (!sApplyingDefaultMode && !"custom".equals(getDefaultMode())) {
-            persistDefaultMode("custom");
+        if (!sApplyingDefaultMode) {
+            syncDefaultModeToCustomIfOutsidePresets();
         }
+    }
+
+    private static void syncDefaultModeToCustomIfOutsidePresets() {
+        if (sApplyingDefaultMode || "custom".equals(getDefaultMode())) return;
+        if (matchesPreset("mode1") || matchesPreset("mode2") || matchesPreset("mode3")) return;
+        persistDefaultMode("custom");
+    }
+
+    private static boolean matchesPreset(String mode) {
+        if ("mode1".equals(mode)) {
+            return isFeedBlocked() && isExploreBlocked() && isReelsBlocked() && isFriendsLaneBlocked()
+                    && isSuggestedBlocked() && isAdsBlocked() && !isHomeTabShown() && isNavTabShown("nav_show_search")
+                    && !isReelsTabShown() && !getBlocked("nav_show_create", true) && isNavTabShown("nav_show_direct")
+                    && isNavTabShown("nav_show_profile") && "direct".equals(getLandingPage());
+        }
+        if ("mode2".equals(mode)) {
+            return isFeedBlocked() && isExploreBlocked() && isReelsBlocked() && isFriendsLaneBlocked()
+                    && isSuggestedBlocked() && isAdsBlocked() && !isHomeTabShown() && !isNavTabShown("nav_show_search")
+                    && !isReelsTabShown() && !getBlocked("nav_show_create", true) && isNavTabShown("nav_show_direct")
+                    && isNavTabShown("nav_show_profile") && "direct".equals(getLandingPage());
+        }
+        if ("mode3".equals(mode)) {
+            return !isFeedBlocked() && isExploreBlocked() && isReelsBlocked() && isFriendsLaneBlocked()
+                    && isSuggestedBlocked() && isAdsBlocked() && isHomeTabShown() && isNavTabShown("nav_show_search")
+                    && !isReelsTabShown() && !getBlocked("nav_show_create", true) && isNavTabShown("nav_show_direct")
+                    && isNavTabShown("nav_show_profile") && "home".equals(getLandingPage());
+        }
+        return false;
     }
 
     /**

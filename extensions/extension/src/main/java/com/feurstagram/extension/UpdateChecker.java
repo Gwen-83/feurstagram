@@ -82,8 +82,8 @@ public final class UpdateChecker implements Runnable {
     private static final String USER_AGENT = "Feurstagram-UpdateCheck";
     private static final String CUSTOM_VERSION_CODE_KEY = "feurstagram_custom_version_code";
     private static final String CUSTOM_VERSION_NAME_KEY = "feurstagram_custom_version_name";
-    private static final int CURRENT_CUSTOM_VERSION_CODE = 6;
-    private static final String CURRENT_CUSTOM_VERSION_NAME = "1.0.5";
+    private static final int CURRENT_CUSTOM_VERSION_CODE = 7;
+    private static final String CURRENT_CUSTOM_VERSION_NAME = "1.0.6";
 
     /** Action prefix for the per-session PackageInstaller status callback. */
     private static final String INSTALL_ACTION = "com.feurstagram.extension.INSTALL_STATUS";

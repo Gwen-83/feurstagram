@@ -609,11 +609,6 @@ public final class Settings {
     };
 
     private static void buildOverview(Context context, LinearLayout column, Pages pages) {
-        LinearLayout experimental = addSection(context, column, "Experimental feature");
-        addRow(context, experimental, "Quoicouview mode", "quoicouview_mode", Config.isQuoicouviewEnabled());
-        if (!Config.isQuoicouviewAvailable()) greyOut(experimental.getChildAt(experimental.getChildCount() - 1));
-        sealGroup(context, experimental);
-
         LinearLayout content = addSection(context, column, "Content");
         int hidden = 0;
         for (String key : SURFACE_KEYS) {
@@ -1277,9 +1272,6 @@ public final class Settings {
         if (key.equals("force_sdr")) return "Keep blacks deep by stopping Instagram forcing HDR on the UI.";
         if (key.equals("block_friends_lane")) return "Hide the Friends tab and its avatars in the Reels header.";
         if (key.equals("block_notifications")) return "Hide the notifications (heart) button in the feed header.";
-        if (key.equals("quoicouview_mode")) {
-            return "Messages become the main page, with stories on top. Home is turned off.";
-        }
         if (key.equals("nav_show_home")) {
             return "Show this icon in the navigation bar. When hidden, long-press the first icon to open these settings.";
         }

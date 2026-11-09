@@ -1,0 +1,7 @@
+services:
+  - type: web
+    name: feurstagram-site
+    runtime: static
+    rootDir: .
+    buildCommand: ""
+    staticPublishPath: ./

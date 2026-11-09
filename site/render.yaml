@@ -1,0 +1,9 @@
+services:
+  - type: web
+    name: feurstagram-download
+    env: static
+    staticPublishPath: ./site
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html

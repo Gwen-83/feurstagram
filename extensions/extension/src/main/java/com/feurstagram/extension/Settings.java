@@ -783,6 +783,7 @@ public final class Settings {
     }
 
     private static String defaultModeLabel(String value) {
+        if ("custom".equals(value)) return "Custom composition";
         if ("mode1".equals(value)) return "Mode 1 • Messages / Search / Profile";
         if ("mode2".equals(value)) return "Mode 2 • Messages / Profile";
         return "Mode 3 • Home / Messages / Search / Profile";
@@ -1290,8 +1291,9 @@ public final class Settings {
 
     private static final String[] LANDING_VALUES = {"home", "search", "direct", "profile"};
     private static final String[] LANDING_LABELS = {"Home feed", "Search", "Direct messages", "Profile"};
-    private static final String[] MODE_VALUES = {"mode1", "mode2", "mode3"};
+    private static final String[] MODE_VALUES = {"custom", "mode1", "mode2", "mode3"};
     private static final String[] MODE_LABELS = {
+            "Custom composition",
             "Mode 1 • Messages / Search / Profile",
             "Mode 2 • Messages / Profile",
             "Mode 3 • Home / Messages / Search / Profile",

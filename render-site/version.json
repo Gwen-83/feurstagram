@@ -1,0 +1,12 @@
+{
+  "versionCode": 6,
+  "versionName": "1.0.5",
+  "apkUrl": "https://pub-8fc93b304f734838871d16cf8dfe2dc5.r2.dev/feurstagram.apk",
+  "releaseNotes": [
+    "Version 1.0.5 : ajout des modes de navigation par défaut.",
+    "Nouveau preset 1 : Messages / Search / Profile.",
+    "Nouveau preset 2 : Messages / Profile.",
+    "Nouveau preset 3 : Home / Messages / Search / Profile.",
+    "Landing page et barre d'outils adaptées selon le mode sélectionné."
+  ]
+}

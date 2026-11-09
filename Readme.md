@@ -234,7 +234,6 @@ window, with a back arrow; Back returns to the overview. The sections are:
   carries on in a notification — then hands it to Android's installer. No
   browser, no manual download. Turn the check off here if you'd rather look
   yourself.
-- **Support** — opens the project's [GitHub Sponsors](https://github.com/sponsors/jean-voila) page.
 - **Permanent lock** and **Done** buttons pinned at the bottom so they stay
   reachable on any screen size.
 

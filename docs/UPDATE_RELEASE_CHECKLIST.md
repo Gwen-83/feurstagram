@@ -1,0 +1,247 @@
+# Checklist de publication pour une version détectée automatiquement
+
+Ce document décrit tout ce qu’il faut faire pour qu’une nouvelle version Feurstagram soit correctement détectée à distance par le flux de mise à jour basé sur `version.json`.
+
+## 1) Mettre à jour la version du build
+
+La version de l’APK et la version installée côté app doivent correspondre à la version qui sera publiée.
+
+### À modifier dans le code
+
+Dans `extensions/extension/src/main/java/com/feurstagram/extension/UpdateChecker.java` :
+
+- `CURRENT_CUSTOM_VERSION_CODE`
+- `CURRENT_CUSTOM_VERSION_NAME`
+
+Exemple :
+
+```java
+private static final int CURRENT_CUSTOM_VERSION_CODE = 4;
+private static final String CURRENT_CUSTOM_VERSION_NAME = "1.0.3";
+```
+
+Important :
+
+- `versionCode` doit être un entier strictement croissant à chaque release.
+- `versionName` doit refléter la version publique visible pour l’utilisateur.
+- ne jamais laisser une ancienne valeur figée (comme `3` / `1.0.2`) dans le code d’une nouvelle version.
+
+---
+
+## 2) Recompiler l’APK avec les bons identifiants de version
+
+Une fois le code modifié, il faut reconstruire l’APK complète.
+
+Commande typique :
+
+```bash
+./build.sh build/input/instagram_454_0_0_54_77.apkm
+```
+
+Ou, si besoin en mode continu:
+
+```bash
+java -jar tools/morphe-desktop-2.1.1-all.jar patch -p patches/build/libs/patches-1.0.0.mpp -f -r build/patch-report.json -o feurstagram.apk --continue-on-error build/merged/instagram_454_0_0_54_77.apk
+```
+
+Vérifier ensuite que le binaire nouvellement généré est bien présent :
+
+```bash
+ls -lh feurstagram.apk
+```
+
+---
+
+## 3) Mettre à jour `version.json`
+
+Le fichier `version.json` doit refléter exactement la version livrée.
+
+Format attendu :
+
+```json
+{
+  "versionCode": 4,
+  "versionName": "1.0.3",
+  "apkUrl": "https://<ton-domaine>/feurstagram.apk",
+  "releaseNotes": "Version 1.0.3 : message de release"
+}
+```
+
+### Champs obligatoires
+
+- `versionCode` : entier, doit être supérieur à la précédente version
+- `versionName` : chaîne publique, exemple `"1.0.3"`
+- `apkUrl` : URL complète de l’APK téléchargée
+- `releaseNotes` : texte affiché dans l’écran de mise à jour
+
+Important :
+
+- `apkUrl` doit pointer vers l’APK publique qui est réellement en ligne
+- le fichier JSON doit être hébergé sur le même domaine ou un domaine accessible
+- le JSON ne doit pas contenir de format invalide JSON (virgules, guillemets, encodage UTF-8 correct)
+
+---
+
+## 4) Vérifier que le JSON est réellement accessible
+
+Le flux de mise à jour appelle cette URL :
+
+```java
+private static final String UPDATE_JSON_URL = "https://pub-8fc93b304f734838871d16cf8dfe2dc5.r2.dev/version.json";
+```
+
+Il faut donc tester directement la ressource distante :
+
+```bash
+curl -I https://pub-8fc93b304f734838871d16cf8dfe2dc5.r2.dev/version.json
+curl https://pub-8fc93b304f734838871d16cf8dfe2dc5.r2.dev/version.json
+```
+
+Contrôles :
+
+- HTTP 200 OK
+- réponse JSON valide
+- pas d’erreur 403 / 404 / 500
+- contenu correct et cohérent avec la version publiée
+
+---
+
+## 5) Vérifier que l’APK est bien accessible
+
+La clé `apkUrl` du JSON doit pointer vers une URL qui retourne bien le fichier APK.
+
+Exemple :
+
+```bash
+curl -I https://pub-8fc93b304f734838871d16cf8dfe2dc5.r2.dev/feurstagram.apk
+```
+
+Contrôles :
+
+- HTTP 200 OK
+- `Content-Type` compatible APK / application/octet-stream
+- le fichier est bien téléchargeable
+- la taille correspond à la version livrée
+
+---
+
+## 6) Vérifier la logique de comparaison côté app
+
+Le code de détection lit le JSON puis compare les valeurs suivantes :
+
+- `versionCode` distant
+- `versionCode` installé
+- `versionName` distant
+- `versionName` installé
+
+Le cœur est dans `UpdateChecker.run()`.
+
+La logique attendue est :
+
+```java
+if (versionCode > installed) {
+    // update available
+}
+```
+
+### Règle importante
+
+Le `versionCode` installé ne doit pas rester figé à une ancienne valeur. Si le build courant est `1.0.3` et `versionCode = 4`, alors la constante mise en cache / de référence doit refléter cela.
+
+Sinon, l’app croira à tort qu’une mise à jour est disponible.
+
+---
+
+## 7) Vider / mettre à jour la version installée localement si nécessaire
+
+Le code stocke la version installée dans les préférences de l’application :
+
+- `feurstagram_custom_version_code`
+- `feurstagram_custom_version_name`
+
+Ces valeurs sont enregistrées dans le `SharedPreferences` nommé `feurstagram_prefs`.
+
+Quand la version est installée pour la première fois, le code fait :
+
+```java
+storeInstalledCustomVersion(CURRENT_CUSTOM_VERSION_CODE, CURRENT_CUSTOM_VERSION_NAME);
+```
+
+Il faut donc que cette valeur soit exacte après l’installation de la nouvelle release.
+
+---
+
+## 8) Vérifier le comportement après installation
+
+Une fois l’APK installée sur un appareil :
+
+1. lancer Instagram
+2. ouvrir les paramètres Feurstagram via long appui sur l’icône d’accueil
+3. vérifier l’état de la mise à jour automatique
+4. observer si un écran de mise à jour apparaît ou non selon le JSON distant
+
+Cas attendus :
+
+- si le JSON pointe vers une version plus récente, l’application propose la mise à jour
+- si la version du JSON correspond à la version installée, l’application ne doit pas proposer de mise à jour
+
+---
+
+## 9) Vérifier le flux complet de mise à jour
+
+Le flux complet inclut :
+
+1. téléchargement du JSON distant
+2. extraction de `versionCode`, `versionName`, `apkUrl`, `releaseNotes`
+3. comparaison avec la version installée
+4. affichage d’un écran “Update available”
+5. téléchargement du fichier APK
+6. staging via `PackageInstaller`
+7. confirmation Android pour installation
+
+Il est prudent de tester un cas de mise à jour réelle avec une version plus récente que celle installée, puis un cas à jour pour s’assurer qu’aucune fausse alerte n’apparaît.
+
+---
+
+## 10) Checklist finale avant publication
+
+Avant de dire qu’une version est “prête” :
+
+- [ ] `CURRENT_CUSTOM_VERSION_CODE` a été incrémenté
+- [ ] `CURRENT_CUSTOM_VERSION_NAME` a été mis à jour
+- [ ] le code a été recompilé
+- [ ] l’APK générée est bien la nouvelle version
+- [ ] `version.json` a été modifié avec les mêmes valeurs
+- [ ] `apkUrl` pointe vers la bonne APK publique
+- [ ] le JSON est accessible via HTTP 200
+- [ ] l’APK est accessible via HTTP 200
+- [ ] le JSON est bien encodé UTF-8 et valide JSON
+- [ ] la comparaison de versions est cohérente
+- [ ] le test “version déjà installée” ne déclenche pas d’alerte
+- [ ] le test “version plus récente distante” déclenche bien l’alerte
+
+---
+
+## 11) Bonnes pratiques recommandées
+
+- incrémenter `versionCode` à chaque release
+- ne jamais réutiliser un ancien `versionCode`
+- ne jamais laisser une ancienne valeur de version installée codée en dur
+- garder `version.json` et `apkUrl` synchronisés avec la vraie release
+- vérifier l’URL distante sur un vrai terminal avant publication
+- tester le flux de mise à jour sur au moins un appareil réel avant de considérer la publication stable
+
+---
+
+## 12) Résumé compact
+
+Pour qu’une mise à jour soit détectée à distance, il faut que toutes ces pièces soient alignées :
+
+- le code de la version courante
+- le fichier APK produit
+- le JSON distant
+- l’URL de téléchargement
+- la logique d’égal / supérieur de comparaison
+- la version installée mémorisée côté app
+
+Sans cette cohérence, l’application peut soit ne pas détecter la mise à jour, soit la détecter à tort.

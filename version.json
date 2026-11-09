@@ -1,6 +1,6 @@
 {
-  "versionCode": 4,
-  "versionName": "1.0.3",
+  "versionCode": 6,
+  "versionName": "1.0.5",
   "apkUrl": "https://pub-8fc93b304f734838871d16cf8dfe2dc5.r2.dev/feurstagram.apk",
-  "releaseNotes": "Version 1.0.3 : suppression définitive de l’onglet Support dans les paramètres accessibles par long appui sur l’icône d’accueil, et préparation du flux de mise à jour sans fil via le JSON Cloudflare."
+  "releaseNotes": "Version 1.0.5 : ajout des modes de navigation par défaut. Nouveau preset 1 (Messages / Search / Profile), preset 2 (Messages / Profile), preset 3 (Home / Messages / Search / Profile) avec landing page et barres adaptées pour chaque usage."
 }

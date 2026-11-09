@@ -630,6 +630,11 @@ public final class Settings {
         addSectionRow(context, content, "flag", "Landing page", landingLabel(Config.getLandingPage()),
                 () -> pages.open("Landing page", "Where Instagram opens on a cold start.",
                         Settings::buildLanding));
+        addSectionRow(context, content, "layout", "Default mode",
+                defaultModeLabel(Config.getDefaultMode()),
+                () -> pages.open("Default mode",
+                        "Preset navigation + privacy profiles: Messages/Search/Profile, Messages/Profile, or Home/Messages/Search/Profile.",
+                        Settings::buildDefaultMode));
         sealGroup(context, content);
 
         LinearLayout app = addSection(context, column, "App");
@@ -739,6 +744,12 @@ public final class Settings {
         sealGroup(context, landing);
     }
 
+    private static void buildDefaultMode(Context context, LinearLayout column) {
+        LinearLayout mode = addGroup(context, column);
+        buildDefaultModeOptions(context, mode);
+        sealGroup(context, mode);
+    }
+
     private static void buildDisplay(Context context, LinearLayout column) {
         LinearLayout display = addGroup(context, column);
         addRow(context, display, "Force dark (disable HDR)", "force_sdr", Config.isForceSdr());
@@ -769,6 +780,12 @@ public final class Settings {
             if (LANDING_VALUES[i].equals(value)) return LANDING_LABELS[i];
         }
         return LANDING_LABELS[0];
+    }
+
+    private static String defaultModeLabel(String value) {
+        if ("mode1".equals(value)) return "Mode 1 • Messages / Search / Profile";
+        if ("mode2".equals(value)) return "Mode 2 • Messages / Profile";
+        return "Mode 3 • Home / Messages / Search / Profile";
     }
 
     /** The shown icons, in bar order, e.g. "Home, Messages, Search, Profile". */
@@ -1273,6 +1290,45 @@ public final class Settings {
 
     private static final String[] LANDING_VALUES = {"home", "search", "direct", "profile"};
     private static final String[] LANDING_LABELS = {"Home feed", "Search", "Direct messages", "Profile"};
+    private static final String[] MODE_VALUES = {"mode1", "mode2", "mode3"};
+    private static final String[] MODE_LABELS = {
+            "Mode 1 • Messages / Search / Profile",
+            "Mode 2 • Messages / Profile",
+            "Mode 3 • Home / Messages / Search / Profile",
+    };
+
+    private static void buildDefaultModeOptions(Context context, LinearLayout group) {
+        final List<View> rows = new ArrayList<>();
+        final List<RadioButton> marks = new ArrayList<>();
+
+        for (int i = 0; i < MODE_VALUES.length; i++) {
+            final String value = MODE_VALUES[i];
+            LinearLayout row = makeRow(context, group, MODE_LABELS[i], null);
+
+            RadioButton mark = new RadioButton(context);
+            mark.setClickable(false);
+            mark.setFocusable(false);
+            mark.setButtonTintList(buildStateList(PRIMARY, OUTLINE));
+            row.addView(mark);
+
+            rows.add(row);
+            marks.add(mark);
+
+            row.setOnClickListener(v -> {
+                Config.setDefaultMode(value);
+                Config.setNeedsRestart();
+                String current = Config.getDefaultMode();
+                for (int j = 0; j < MODE_VALUES.length; j++) {
+                    marks.get(j).setChecked(MODE_VALUES[j].equals(current));
+                }
+            });
+        }
+
+        String current = Config.getDefaultMode();
+        for (int i = 0; i < MODE_VALUES.length; i++) {
+            marks.get(i).setChecked(MODE_VALUES[i].equals(current));
+        }
+    }
 
     /**
      * @param landingSync out-parameter: receives a runnable that re-checks which

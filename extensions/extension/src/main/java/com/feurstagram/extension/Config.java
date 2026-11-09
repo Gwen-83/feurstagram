@@ -329,6 +329,69 @@ public final class Config {
         return isLandingAvailable(stored) ? stored : "home";
     }
 
+    /** Preset modes shared by the settings UI: mode1 = Messages/Search/Profile, mode2 = Messages/Profile, mode3 = Home/Messages/Search/Profile. */
+    public static String getDefaultMode() {
+        SharedPreferences prefs = prefs();
+        String mode = prefs == null ? "mode3" : prefs.getString("default_mode", "mode3");
+        return "mode1".equals(mode) || "mode2".equals(mode) || "mode3".equals(mode) ? mode : "mode3";
+    }
+
+    public static void setDefaultMode(String value) {
+        if (!"mode1".equals(value) && !"mode2".equals(value) && !"mode3".equals(value)) return;
+        SharedPreferences prefs = prefs();
+        if (prefs == null) return;
+        prefs.edit().putString("default_mode", value).apply();
+        applyDefaultMode(value);
+    }
+
+    public static void applyDefaultMode(String value) {
+        if ("mode1".equals(value)) {
+            setBlocked("block_feed", true);
+            setBlocked("block_explore", true);
+            setBlocked("block_reels", true);
+            setBlocked("block_friends_lane", true);
+            setBlocked("block_suggested", true);
+            setBlocked("block_ads", true);
+            setBlocked("nav_show_home", false);
+            setBlocked("nav_show_search", true);
+            setBlocked("nav_show_reels", false);
+            setBlocked("nav_show_create", false);
+            setBlocked("nav_show_direct", true);
+            setBlocked("nav_show_profile", true);
+            setLandingPage("direct");
+            return;
+        }
+        if ("mode2".equals(value)) {
+            setBlocked("block_feed", true);
+            setBlocked("block_explore", true);
+            setBlocked("block_reels", true);
+            setBlocked("block_friends_lane", true);
+            setBlocked("block_suggested", true);
+            setBlocked("block_ads", true);
+            setBlocked("nav_show_home", false);
+            setBlocked("nav_show_search", false);
+            setBlocked("nav_show_reels", false);
+            setBlocked("nav_show_create", false);
+            setBlocked("nav_show_direct", true);
+            setBlocked("nav_show_profile", true);
+            setLandingPage("direct");
+            return;
+        }
+        setBlocked("block_feed", false);
+        setBlocked("block_explore", true);
+        setBlocked("block_reels", true);
+        setBlocked("block_friends_lane", true);
+        setBlocked("block_suggested", true);
+        setBlocked("block_ads", true);
+        setBlocked("nav_show_home", true);
+        setBlocked("nav_show_search", true);
+        setBlocked("nav_show_reels", false);
+        setBlocked("nav_show_create", false);
+        setBlocked("nav_show_direct", true);
+        setBlocked("nav_show_profile", true);
+        setLandingPage("home");
+    }
+
     public static void setLandingPage(String value) {
         if (!isLandingAvailable(value)) return;
         SharedPreferences prefs = prefs();

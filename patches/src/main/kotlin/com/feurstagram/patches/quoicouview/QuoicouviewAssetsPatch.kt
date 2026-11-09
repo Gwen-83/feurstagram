@@ -14,7 +14,7 @@ private const val SCREENSHOT = "feurstagram/quoicouview.jpg"
 val quoicouviewAssetsPatch = resourcePatch(
     name = "Quoicouview assets",
     description = "Adds the screenshot shown by the card presenting Quoicouview mode.",
-    default = true,
+    default = false,
 ) {
     compatibleWith(COMPATIBILITY_INSTAGRAM)
 

@@ -116,7 +116,7 @@ val quoicouviewPatch = bytecodePatch(
     description = "Lets the experimental Quoicouview mode put the stories tray at the top of the " +
         "Direct inbox, as a row of the inbox list, open stories from there the way the feed " +
         "opens them, and reach the story camera from Messages as from Home.",
-    default = true,
+    default = false,
 ) {
     compatibleWith(COMPATIBILITY_INSTAGRAM)
 

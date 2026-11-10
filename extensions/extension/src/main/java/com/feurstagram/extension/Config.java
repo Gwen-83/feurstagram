@@ -23,6 +23,7 @@ public final class Config {
      */
     private static boolean sNeedsRestart;
     private static boolean sApplyingDefaultMode;
+    private static HashMap<String, Boolean> sPendingChanges;
 
     /**
      * Snapshot of every block_* toggle captured when the settings page opens.
@@ -51,8 +52,33 @@ public final class Config {
     }
 
     public static boolean getBlocked(String key, boolean defaultValue) {
+        if (sPendingChanges != null && key != null && sPendingChanges.containsKey(key)) {
+            return sPendingChanges.get(key);
+        }
         SharedPreferences prefs = prefs();
         return prefs == null ? defaultValue : prefs.getBoolean(key, defaultValue);
+    }
+
+    public static void setPendingBlocked(String key, boolean value) {
+        if (key == null) return;
+        if (sPendingChanges == null) sPendingChanges = new HashMap<>();
+        sPendingChanges.put(key, value);
+    }
+
+    public static void clearPendingChanges() {
+        sPendingChanges = null;
+    }
+
+    public static void applyPendingChanges() {
+        if (sPendingChanges == null || sPendingChanges.isEmpty()) return;
+        SharedPreferences prefs = prefs();
+        if (prefs == null) return;
+        SharedPreferences.Editor editor = prefs.edit();
+        for (String key : sPendingChanges.keySet()) {
+            if (key != null) editor.putBoolean(key, sPendingChanges.get(key));
+        }
+        editor.apply();
+        sPendingChanges.clear();
     }
 
     public static void setBlocked(String key, boolean value) {
@@ -114,6 +140,21 @@ public final class Config {
         return getBlocked("auto_update", true);
     }
 
+    /** Whether beta / pre-release update channels are allowed. Off by default. */
+    public static boolean isBetaUpdatesEnabled() {
+        return getBlocked("beta_updates", false);
+    }
+
+    /** Privacy mode blocks telemetry and tracking endpoints in addition to the normal content filters. */
+    public static boolean isPrivacyModeEnabled() {
+        return getBlocked("privacy_mode", false);
+    }
+
+    /** Very strict privacy mode adds extra tracking and attribution endpoints to the block list. */
+    public static boolean isStrictPrivacyModeEnabled() {
+        return getBlocked("strict_privacy_mode", false);
+    }
+
     /**
      * Whether Instagram's window is pinned to SDR (COLOR_MODE_DEFAULT) instead of
      * the HDR mode Instagram forces on some accounts. On by default: the HDR
@@ -143,6 +184,8 @@ public final class Config {
      */
     public static boolean isFriendsLaneBlocked() { return getBlocked("block_friends_lane", true); }
     public static boolean isStoriesBlocked()   { return getBlocked("block_stories", false); }
+    /** Whether the stories tray is shown at the top of the Messages inbox. */
+    public static boolean isStoriesInMessagesShown() { return getBlocked("show_stories_in_messages", true); }
     public static boolean isInstantsBlocked()  { return getBlocked("block_instants", true); }
     public static boolean isNotesBlocked()     { return getBlocked("block_notes", true); }
     public static boolean isSuggestedBlocked() { return getBlocked("block_suggested", true); }
@@ -180,36 +223,12 @@ public final class Config {
      * it over — hiding every icon keeps Home, or the settings would be unreachable.
      */
     public static boolean isHomeTabShown() {
-        if (isQuoicouviewEnabled()) return false; // Messages, always shown, takes over
         if (getBlocked("nav_show_home", true)) return true;
         for (String key : NAV_KEYS) {
             if (!"nav_show_home".equals(key) && getBlocked(key, navDefault(key))) return false;
         }
         return true;
     }
-
-    /**
-     * Quoicouview mode (experimental, off by default): Messages is the main page,
-     * with the stories tray on top of it, and Home is off. While it is on, Home
-     * counts as hidden, Messages as shown and the landing page is Messages,
-     * whatever their own settings say; those are kept and apply again once the
-     * mode is turned off. Not a block_* surface, so the permanent lock does not
-     * freeze it, but it cannot bring back a Messages icon the lock keeps hidden:
-     * the mode simply does not apply then. See {@link Quoicouview}.
-     */
-    public static boolean isQuoicouviewEnabled() {
-        return false;
-    }
-
-    /** False while the permanent lock keeps the Messages icon hidden. */
-    public static boolean isQuoicouviewAvailable() {
-        return false;
-    }
-
-    /** Whether the card presenting Quoicouview mode has been shown on this installation. */
-    public static boolean isQuoicouviewIntroShown() { return getBlocked("quoicouview_intro_shown", false); }
-
-    public static void setQuoicouviewIntroShown() { setBlocked("quoicouview_intro_shown", true); }
 
     /**
      * Whether the first-run coach mark (long-press Home to open settings) has
@@ -234,7 +253,6 @@ public final class Config {
     /** Whether the bottom-bar icon for a {@code nav_show_*} key is currently shown. */
     public static boolean isNavTabShown(String navKey) {
         if ("nav_show_home".equals(navKey)) return isHomeTabShown();
-        if ("nav_show_direct".equals(navKey) && isQuoicouviewEnabled()) return true;
         return getBlocked(navKey, navDefault(navKey));
     }
 
@@ -272,7 +290,6 @@ public final class Config {
      * candidate, lock or no lock.
      */
     public static boolean isLandingAvailable(String landing) {
-        if (isQuoicouviewEnabled()) return "direct".equals(landing);
         String navKey = navKeyForLanding(landing);
         return navKey == null || isNavTabShown(navKey);
     }
@@ -324,7 +341,6 @@ public final class Config {
      * "search", "direct", "profile".
      */
     public static String getLandingPage() {
-        if (isQuoicouviewEnabled()) return "direct";
         SharedPreferences prefs = prefs();
         String stored = prefs == null ? "home" : prefs.getString("landing_page", "home");
         // The stored choice is kept as-is so re-showing the tab restores it, but a
@@ -351,6 +367,87 @@ public final class Config {
         if (!"custom".equals(value) && !"mode1".equals(value) && !"mode2".equals(value) && !"mode3".equals(value)) return;
         persistDefaultMode(value);
         if (!"custom".equals(value)) applyDefaultMode(value);
+    }
+
+    public static String interfaceProfileTitle(String profile) {
+        if ("minimal".equals(profile)) return "Minimal";
+        if ("compact".equals(profile)) return "Compact";
+        if ("familiar".equals(profile)) return "Familiar";
+        return "Custom";
+    }
+
+    public static String interfaceProfileSummary(String profile) {
+        if ("minimal".equals(profile)) return "Messages-first, few icons, deepest cuts";
+        if ("compact".equals(profile)) return "Slim bar, home still possible, fewer distractions";
+        if ("familiar".equals(profile)) return "Classic Instagram feel with Reels and ads muted";
+        return "Quick setup / advanced customization";
+    }
+
+    public static void applyInterfaceProfile(String profile) {
+        if (profile == null) return;
+        sApplyingDefaultMode = true;
+        try {
+            persistDefaultMode("custom");
+            if ("minimal".equals(profile)) {
+                setBlocked("block_feed", true);
+                setBlocked("block_explore", true);
+                setBlocked("block_reels", true);
+                setBlocked("block_friends_lane", true);
+                setBlocked("block_stories", false);
+                setBlocked("block_instants", true);
+                setBlocked("block_notes", true);
+                setBlocked("block_suggested", true);
+                setBlocked("block_ads", true);
+                setBlocked("nav_show_home", false);
+                setBlocked("nav_show_search", true);
+                setBlocked("nav_show_reels", false);
+                setBlocked("nav_show_create", false);
+                setBlocked("nav_show_direct", true);
+                setBlocked("nav_show_profile", true);
+                setLandingPage("direct");
+                return;
+            }
+            if ("compact".equals(profile)) {
+                setBlocked("block_feed", true);
+                setBlocked("block_explore", false);
+                setBlocked("block_reels", true);
+                setBlocked("block_friends_lane", true);
+                setBlocked("block_stories", false);
+                setBlocked("block_instants", true);
+                setBlocked("block_notes", true);
+                setBlocked("block_suggested", true);
+                setBlocked("block_ads", true);
+                setBlocked("nav_show_home", false);
+                setBlocked("nav_show_search", false);
+                setBlocked("nav_show_reels", false);
+                setBlocked("nav_show_create", false);
+                setBlocked("nav_show_direct", true);
+                setBlocked("nav_show_profile", true);
+                setLandingPage("direct");
+                return;
+            }
+            if ("familiar".equals(profile)) {
+                setBlocked("block_feed", false);
+                setBlocked("block_explore", false);
+                setBlocked("block_reels", false);
+                setBlocked("block_friends_lane", true);
+                setBlocked("block_stories", false);
+                setBlocked("block_instants", true);
+                setBlocked("block_notes", true);
+                setBlocked("block_suggested", true);
+                setBlocked("block_ads", true);
+                setBlocked("nav_show_home", true);
+                setBlocked("nav_show_search", true);
+                setBlocked("nav_show_reels", false);
+                setBlocked("nav_show_create", false);
+                setBlocked("nav_show_direct", true);
+                setBlocked("nav_show_profile", true);
+                setLandingPage("home");
+                return;
+            }
+        } finally {
+            sApplyingDefaultMode = false;
+        }
     }
 
     public static void applyDefaultMode(String value) {
@@ -479,4 +576,6 @@ public final class Config {
     public static void setNeedsRestart() { sNeedsRestart = true; }
 
     public static boolean isRestartPending() { return sNeedsRestart; }
+
+    public static void resetRestartFlag() { sNeedsRestart = false; }
 }

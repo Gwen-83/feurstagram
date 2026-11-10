@@ -1,4 +1,0 @@
-User-agent: *
-Allow: /
-
-Sitemap: https://Gwen-83.github.io/feurstagram/sitemap.xml

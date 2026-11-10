@@ -51,8 +51,8 @@ public final class Hiders {
         observer.addOnGlobalLayoutListener(new LandingWatcher(root));
         // Keep swipes off the pages whose tab was hidden.
         HiddenTabSwipeSkipper.install(root);
-        // Stories tray on top of Messages, when Quoicouview mode is on.
-        Quoicouview.install(root);
+        // Stories tray on top of Messages, when the setting is enabled.
+        MessagesStories.install(root);
     }
 
     static int resolveId(Context context, String name) {
@@ -68,12 +68,12 @@ public final class Hiders {
      * Called by Instagram's Back handling with the depth of its tab history (the
      * tabs Back walks back through, oldest first): the depth to act on.
      *
-     * With the Home icon hidden (the toggle, or Quoicouview mode) the history
-     * still starts on Home, where Instagram always starts, and Back from the
-     * first tab shown would walk back onto the hidden feed. A hidden Home is not
-     * counted, so Back from that tab leaves the app, as Back from Home does.
-     * Instagram's own start is left alone: starting elsewhere changes how it
-     * presents stories opened from Messages.
+     * With the Home icon hidden (the toggle) the history still starts on Home,
+     * where Instagram always starts, and Back from the first tab shown would walk
+     * back onto the hidden feed. A hidden Home is not counted, so Back from that
+     * tab leaves the app, as Back from Home does. Instagram's own start is left
+     * alone: starting elsewhere changes how it presents stories opened from
+     * Messages.
      */
     public static int backHistoryDepth(java.util.List<?> history, int depth) {
         try {
@@ -165,7 +165,7 @@ public final class Hiders {
     public static void onListUpdate(Object update) {
         try {
             if (update == null || !Config.isNotesBlocked()) return;
-            java.lang.reflect.Field field = Quoicouview.updateList(update);
+            java.lang.reflect.Field field = MessagesStories.updateList(update);
             if (field == null) return;
             @SuppressWarnings("unchecked")
             java.util.List<Object> rows = (java.util.List<Object>) field.get(update);
@@ -214,19 +214,12 @@ public final class Hiders {
 
     /**
      * The tab whose long-press opens the settings: Home while it is on the bar,
-     * otherwise Messages in Quoicouview mode and the first icon still shown out of
-     * it. Null until the bar is laid out.
+     * otherwise the first visible icon still shown on the bar. Null until the bar
+     * is laid out.
      */
     static View settingsTab(View anyView) {
         ViewGroup bar = tabBar(anyView);
         if (bar == null) return null;
-        // Messages is the main page there, wherever the layout puts its icon.
-        if (Config.isQuoicouviewEnabled()) {
-            for (int i = 0; i < bar.getChildCount(); i++) {
-                View tab = bar.getChildAt(i);
-                if ("direct_tab".equals(tabName(tab))) return tab;
-            }
-        }
         View home = null;
         for (int i = 0; i < bar.getChildCount(); i++) {
             View tab = bar.getChildAt(i);

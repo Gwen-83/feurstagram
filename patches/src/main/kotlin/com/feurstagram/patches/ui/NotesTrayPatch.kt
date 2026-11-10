@@ -4,11 +4,11 @@ import app.morphe.patcher.Fingerprint
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
 import app.morphe.patcher.patch.PatchException
 import app.morphe.patcher.patch.bytecodePatch
-import com.feurstagram.patches.quoicouview.addBridge
-import com.feurstagram.patches.quoicouview.igAdapterApply
-import com.feurstagram.patches.quoicouview.igListModelType
-import com.feurstagram.patches.quoicouview.isListModel
-import com.feurstagram.patches.quoicouview.params
+import com.feurstagram.patches.messages_stories.addBridge
+import com.feurstagram.patches.messages_stories.igAdapterApply
+import com.feurstagram.patches.messages_stories.igListModelType
+import com.feurstagram.patches.messages_stories.isListModel
+import com.feurstagram.patches.messages_stories.params
 import com.feurstagram.patches.shared.Constants.COMPATIBILITY_INSTAGRAM
 import com.feurstagram.patches.shared.Constants.EXTENSION
 

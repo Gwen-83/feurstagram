@@ -2,6 +2,50 @@
 
 Ce document décrit tout ce qu’il faut faire pour qu’une nouvelle version Feurstagram soit correctement détectée à distance par le flux de mise à jour basé sur `version.json`.
 
+## 0) Clarifier la terminologie : “APK”, “build complet” et “release”
+
+Il faut distinguer clairement 2 artefacts différents :
+
+- le build complet patché de l’application, qui est le vrai APK final de Feurstagram utilisé pour tester / installer / livrer la version modifiée ;
+- la build Gradle de type `assembleRelease`, qui produit un APK Java/Android de release, mais pas forcément le paquet complet patché final du projet.
+
+### Quand on dit “faire l’APK”
+
+Dans le contexte de ce projet, “faire l’APK” signifie généralement la commande complète du pipeline patché :
+
+```bash
+./gradlew :patches:compileKotlin :extensions:extension:compileDebugJavaWithJavac -x lint && ./build.sh build/input/instagram_454_0_0_54_77.apkm
+```
+
+Cela produit le vrai fichier final de l’application :
+
+```bash
+feurstagram.apk
+```
+
+### Quand on dit “release”
+
+Le mot “release” désigne la build Gradle de publication, typiquement :
+
+```bash
+./gradlew :extensions:extension:assembleRelease --console=plain
+```
+
+Cela produit un APK de type release, par exemple :
+
+```bash
+extensions/extension/build/outputs/apk/release/extension-release-unsigned.apk
+```
+
+### Règle simple
+
+- “APK complet / build final / patché” = la vraie application Feurstagram finale du projet.
+- “release” = build de publication technique Android, unsigned ou signée selon le cas.
+
+Si un ordre dit “fais l’APK”, il faut utiliser la commande complète patchée. Si on dit “fais la release”, il faut utiliser la build `assembleRelease`.
+
+---
+
 ## 1) Mettre à jour la version du build
 
 La version de l’APK et la version installée côté app doivent correspondre à la version qui sera publiée.

@@ -113,10 +113,9 @@ public final class Settings {
         tabBar.getViewTreeObserver().addOnGlobalLayoutListener(new HomeTabWatcher(tabBar));
         Hiders.installAll(tabBar);
         Context activity = getActivityContext(tabBar);
-        // The follow card comes first after an install or update, then the card
-        // presenting Quoicouview mode; "What's new" waits until both are dismissed.
-        FollowPrompt.maybeShow(activity, () ->
-                QuoicouviewIntro.maybeShow(activity, () -> UpdateChecker.checkWhatsNew(activity)));
+        // The follow card comes first after an install or update; "What's new"
+        // waits until it is dismissed.
+        FollowPrompt.maybeShow(activity, () -> UpdateChecker.checkWhatsNew(activity));
         UpdateChecker.check(activity);
     }
 
@@ -425,6 +424,7 @@ public final class Settings {
         @Override
         public void cancel() {
             if (closing) return;
+            Config.clearPendingChanges();
             if (page == null || !isShowing() || !ValueAnimator.areAnimatorsEnabled()) {
                 super.cancel();
                 return;
@@ -512,7 +512,10 @@ public final class Settings {
     }
 
     private static View buildContent(Context context, SettingsDialog dialog) {
-        // Snapshot block state so the permanent lock freezes only what's blocked now.
+        // A fresh settings session must reflect the app state, not the last draft
+        // that was toggled but never confirmed.
+        Config.clearPendingChanges();
+        Config.resetRestartFlag();
         Config.captureBaseline();
         boolean hardcore = Config.isHardcoreMode();
 
@@ -633,6 +636,10 @@ public final class Settings {
         sealGroup(context, content);
 
         LinearLayout app = addSection(context, column, "App");
+        addSectionRow(context, app, "layout", "Interface setup",
+                Config.interfaceProfileSummary(detectInterfaceProfile()),
+                () -> pages.open("Interface setup", "Answer a few questions and accept or refuse the suggested settings.",
+                        (ctx, col) -> buildInterfaceSetup(ctx, col, pages)));
         addSectionRow(context, app, "moon", "Display and popups", displaySummary(),
                 () -> pages.open("Display and popups", "How Instagram looks and talks to you.",
                         Settings::buildDisplay));
@@ -708,12 +715,6 @@ public final class Settings {
                 if (!present.contains(tabs[i])) greyOut(nav.getChildAt(i));
             }
         }
-        // Quoicouview mode decides these two itself: Home off, Messages on.
-        if (Config.isQuoicouviewEnabled()) {
-            for (int i = 0; i < tabs.length && i < nav.getChildCount(); i++) {
-                if (tabs[i].equals("feed_tab") || tabs[i].equals("direct_tab")) greyOut(nav.getChildAt(i));
-            }
-        }
     }
 
     /** Disable a settings row and everything in it, dimmed like a disabled control. */
@@ -747,19 +748,351 @@ public final class Settings {
 
     private static void buildDisplay(Context context, LinearLayout column) {
         LinearLayout display = addGroup(context, column);
+        addRow(context, display, "Privacy mode", "privacy_mode", Config.isPrivacyModeEnabled());
+        addRow(context, display, "Very strict privacy", "strict_privacy_mode", Config.isStrictPrivacyModeEnabled());
         addRow(context, display, "Force dark (disable HDR)", "force_sdr", Config.isForceSdr());
+        addRow(context, display, "Stories in Messages", "show_stories_in_messages", Config.isStoriesInMessagesShown());
         addRow(context, display, "Instagram popups", "hide_toasts", Config.arePopupsHidden());
         sealGroup(context, display);
+    }
+
+    private static String detectInterfaceProfile() {
+        String landing = Config.getLandingPage();
+        boolean homeOn = Config.isHomeTabShown();
+        boolean searchOn = Config.isNavTabShown("nav_show_search");
+        boolean directOn = Config.isNavTabShown("nav_show_direct");
+        if ("direct".equals(landing) && !homeOn && directOn) {
+            return "minimal";
+        }
+        if ("direct".equals(landing) && !homeOn && !searchOn) {
+            return "compact";
+        }
+        if ("home".equals(landing) && homeOn && searchOn) {
+            return "familiar";
+        }
+        return "compact";
+    }
+
+    private static void renderInterfacePreview(Context context, TextView preview, String profile) {
+        String message = Config.interfaceProfileSummary(profile);
+        if ("minimal".equals(profile)) {
+            message = "Messages first, feed hidden, a single clean bar and minimal clutter.";
+        } else if ("compact".equals(profile)) {
+            message = "A slimmer layout: Home stays optional, Search and Messages stay available, Reels and ads stay muted.";
+        } else if ("familiar".equals(profile)) {
+            message = "The app stays recognisable: Home and Search remain visible, while the worst distractions are still hidden.";
+        }
+        preview.setText(message);
+    }
+
+    private static String deriveInterfaceProfile(int mainScreen, int density, int clutter) {
+        if (mainScreen == 0) return "minimal";
+        if (mainScreen == 2) return "compact";
+        if (density == 2 || clutter == 2) return "compact";
+        return "familiar";
+    }
+
+    private static void buildInterfaceSetup(Context context, LinearLayout column) {
+        buildInterfaceSetup(context, column, null);
+    }
+
+    private static void buildInterfaceSetup(Context context, LinearLayout column, Pages pages) {
+        addSectionLabel(context, column, "Interface assistant");
+
+        TextView intro = new TextView(context);
+        body(intro);
+        intro.setText("Answer a compact questionnaire to suggest a cleaner layout. You can choose the quick path (5 questions) or the deeper path (20 questions). At the end, Feurstagram tells you exactly what it will enable or disable before it applies anything.");
+        intro.setPadding(dp(context, 16), 0, dp(context, 16), dp(context, 12));
+        column.addView(intro);
+
+        Button quick = makeButton(context, "Quick path • 5 questions", PRIMARY, ON_PRIMARY, true);
+        quick.setOnClickListener(v -> launchInterfaceQuiz(context, column, pages, 5, "Quick path"));
+        column.addView(quick, stackedButtonParams(context, 12));
+
+        Button longRun = makeButton(context, "Detailed path • up to 20 questions", SURFACE_CONTAINER_HIGH, ON_SURFACE, true);
+        longRun.setOnClickListener(v -> launchInterfaceQuiz(context, column, pages, 20, "Detailed path"));
+        column.addView(longRun, stackedButtonParams(context, 12));
+
+        Button usePreset = makeButton(context, "Back to preset profiles", SURFACE_CONTAINER_HIGH, ON_SURFACE, true);
+        usePreset.setOnClickListener(v -> {
+            if (pages != null) {
+                pages.showOverview(true);
+            } else {
+                column.removeAllViews();
+                buildInterfaceSetup(context, column, pages);
+            }
+        });
+        column.addView(usePreset, stackedButtonParams(context, 12));
+    }
+
+    private static final class QuizQuestion {
+        final String question;
+        final String[] options;
+        final int[][] weights;
+
+        QuizQuestion(String question, String[] options, int[][] weights) {
+            this.question = question;
+            this.options = options;
+            this.weights = weights;
+        }
+    }
+
+    private static void launchInterfaceQuiz(Context context, LinearLayout column, Pages pages,
+                                          int maxQuestions, String modeLabel) {
+        final QuizQuestion[] questions = buildQuizQuestions(maxQuestions);
+        final int[] current = {0};
+        final int[] picks = new int[questions.length];
+        for (int i = 0; i < picks.length; i++) picks[i] = -1;
+
+        final Runnable[] render = new Runnable[1];
+        render[0] = new Runnable() {
+            @Override
+            public void run() {
+                column.removeAllViews();
+                addSectionLabel(context, column, modeLabel + " • question " + (current[0] + 1) + "/" + questions.length);
+
+                TextView question = new TextView(context);
+                headline(question);
+                question.setText(questions[current[0]].question);
+                question.setPadding(dp(context, 16), dp(context, 10), dp(context, 16), dp(context, 8));
+                column.addView(question);
+
+                LinearLayout choices = addSection(context, column, "Options");
+                final List<RadioButton> marks = new ArrayList<>();
+                for (int i = 0; i < questions[current[0]].options.length; i++) {
+                    final int index = i;
+                    LinearLayout row = makeRow(context, choices, questions[current[0]].options[i], null);
+                    RadioButton mark = new RadioButton(context);
+                    mark.setClickable(false);
+                    mark.setFocusable(false);
+                    mark.setChecked(picks[current[0]] == index);
+                    mark.setButtonTintList(buildStateList(PRIMARY, OUTLINE));
+                    row.addView(mark);
+                    marks.add(mark);
+                    row.setOnClickListener(v -> {
+                        picks[current[0]] = index;
+                        for (int j = 0; j < marks.size(); j++) {
+                            marks.get(j).setChecked(j == index);
+                        }
+                    });
+                }
+
+                Button next = makeButton(context, current[0] == questions.length - 1 ? "Review the proposal" : "Next question", PRIMARY, ON_PRIMARY, true);
+                next.setEnabled(picks[current[0]] >= 0);
+                next.setOnClickListener(v -> {
+                    if (picks[current[0]] < 0) return;
+                    if (current[0] == questions.length - 1) {
+                        String profile = deriveQuizProfile(questions, picks);
+                        List<String> changes = profileChanges(profile);
+                        renderReview(context, column, pages, profile, changes, modeLabel);
+                        return;
+                    }
+                    current[0]++;
+                    render[0].run();
+                });
+                column.addView(next, stackedButtonParams(context, 12));
+
+                Button back = makeButton(context, "Back", SURFACE_CONTAINER_HIGH, ON_SURFACE, true);
+                back.setOnClickListener(v -> {
+                    if (pages != null) {
+                        pages.showOverview(true);
+                    } else {
+                        column.removeAllViews();
+                        buildInterfaceSetup(context, column, pages);
+                    }
+                });
+                column.addView(back, stackedButtonParams(context, 12));
+            }
+        };
+        render[0].run();
+    }
+
+    private static void renderReview(Context context, LinearLayout column, Pages pages, String profile,
+                                   List<String> changes, String modeLabel) {
+        column.removeAllViews();
+        addSectionLabel(context, column, "Review and apply");
+
+        TextView profileCard = new TextView(context);
+        body(profileCard);
+        profileCard.setText("Recommended profile: " + Config.interfaceProfileTitle(profile) + "\n" + Config.interfaceProfileSummary(profile));
+        profileCard.setPadding(dp(context, 16), dp(context, 8), dp(context, 16), dp(context, 8));
+        column.addView(profileCard);
+
+        LinearLayout summary = addSection(context, column, "What this will change");
+        for (String change : changes) {
+            TextView row = new TextView(context);
+            body(row);
+            row.setText("• " + change);
+            row.setPadding(dp(context, 16), dp(context, 8), dp(context, 16), dp(context, 8));
+            summary.addView(row);
+        }
+
+        Button accept = makeButton(context, "Accept and apply", PRIMARY, ON_PRIMARY, true);
+        accept.setOnClickListener(v -> {
+            Config.applyInterfaceProfile(profile);
+            Config.setNeedsRestart();
+            Toast.makeText(context, modeLabel + " applied. Restart Instagram to finish.", Toast.LENGTH_LONG).show();
+            if (pages != null) {
+                pages.showOverview(true);
+            }
+        });
+        column.addView(accept, stackedButtonParams(context, 12));
+
+        Button reject = makeButton(context, "Refuse and return to the landing page", SURFACE_CONTAINER_HIGH, ON_SURFACE, true);
+        reject.setOnClickListener(v -> {
+            if (pages != null) {
+                pages.showOverview(true);
+            } else {
+                column.removeAllViews();
+                buildInterfaceSetup(context, column, pages);
+            }
+        });
+        column.addView(reject, stackedButtonParams(context, 12));
+    }
+
+    private static QuizQuestion[] buildQuizQuestions(int maxQuestions) {
+        List<QuizQuestion> all = new ArrayList<>();
+        all.add(new QuizQuestion(
+                "What should Instagram open on first?",
+                new String[]{"Messages first", "Home feed first", "Search first"},
+                new int[][]{{3, 1, 0}, {0, 2, 1}, {1, 1, 3}}));
+        all.add(new QuizQuestion(
+                "How compact do you want the tab bar?",
+                new String[]{"Very compact", "Balanced", "Classic"},
+                new int[][]{{3, 2, 0}, {1, 3, 1}, {0, 1, 3}}));
+        all.add(new QuizQuestion(
+                "How strict should the clutter filter be?",
+                new String[]{"Hide most extras", "Keep a balance", "Keep the usual feel"},
+                new int[][]{{3, 2, 0}, {1, 3, 1}, {0, 1, 3}}));
+        all.add(new QuizQuestion(
+                "Which landing page do you prefer?",
+                new String[]{"Messages", "Home", "Search"},
+                new int[][]{{3, 2, 0}, {0, 1, 3}, {1, 2, 1}}));
+        all.add(new QuizQuestion(
+                "How much of the feed should stay visible?",
+                new String[]{"Very little", "A light version", "Keep it normal"},
+                new int[][]{{3, 2, 0}, {1, 3, 1}, {0, 1, 3}}));
+        all.add(new QuizQuestion(
+                "Do you want Stories to stay visible in the inbox?",
+                new String[]{"Yes, keep them visible", "Only in some cases", "No, hide them"},
+                new int[][]{{2, 1, 0}, {1, 2, 1}, {0, 1, 2}}));
+        all.add(new QuizQuestion(
+                "Should suggestions and promoted content disappear?",
+                new String[]{"Yes, remove them", "A little", "No, leave them"},
+                new int[][]{{3, 2, 0}, {1, 3, 1}, {0, 1, 3}}));
+        all.add(new QuizQuestion(
+                "How important is quick access to direct messages?",
+                new String[]{"Very important", "Important", "Less important"},
+                new int[][]{{3, 2, 0}, {1, 3, 1}, {0, 1, 3}}));
+        all.add(new QuizQuestion(
+                "Do you want a cleaner home page or a more familiar one?",
+                new String[]{"Cleaner and more empty", "Balanced", "Familiar and busy"},
+                new int[][]{{3, 2, 0}, {1, 3, 1}, {0, 1, 3}}));
+        all.add(new QuizQuestion(
+                "What matters more: speed or familiarity?",
+                new String[]{"Speed and fewer distractions", "Balance", "Familiarity"},
+                new int[][]{{3, 2, 0}, {1, 3, 1}, {0, 1, 3}}));
+        all.add(new QuizQuestion(
+                "Should Explore and Reels be minimised?",
+                new String[]{"Yes, hide them", "Sometimes", "No, keep them"},
+                new int[][]{{3, 2, 0}, {1, 3, 1}, {0, 1, 3}}));
+        all.add(new QuizQuestion(
+                "Notes and instants: do you want them gone?",
+                new String[]{"Hide them", "Leave some", "Keep them visible"},
+                new int[][]{{3, 2, 0}, {1, 3, 1}, {0, 1, 3}}));
+        all.add(new QuizQuestion(
+                "Should the app feel more private and quiet?",
+                new String[]{"Yes, very quiet", "More or less", "No, leave it normal"},
+                new int[][]{{3, 2, 0}, {1, 3, 1}, {0, 1, 3}}));
+        all.add(new QuizQuestion(
+                "What about the profile and creation actions?",
+                new String[]{"Hide or reduce them", "Only a bit", "Keep them visible"},
+                new int[][]{{3, 2, 0}, {1, 3, 1}, {0, 1, 3}}));
+        all.add(new QuizQuestion(
+                "Do you want fewer suggestions in the feed?",
+                new String[]{"Exactly, hide them", "Some, but not all", "No, keep them"},
+                new int[][]{{3, 2, 0}, {1, 3, 1}, {0, 1, 3}}));
+        all.add(new QuizQuestion(
+                "How should Search behave?",
+                new String[]{"Keep it compact and quiet", "Balanced", "Classic and visible"},
+                new int[][]{{3, 2, 0}, {1, 3, 1}, {0, 1, 3}}));
+        all.add(new QuizQuestion(
+                "What about notifications and prompts?",
+                new String[]{"Reduce them heavily", "Moderately", "Keep them standard"},
+                new int[][]{{3, 2, 0}, {1, 3, 1}, {0, 1, 3}}));
+        all.add(new QuizQuestion(
+                "Should ads be suppressed?",
+                new String[]{"Yes, hide ads", "Only reduce them", "Keep ads"},
+                new int[][]{{3, 2, 0}, {1, 3, 1}, {0, 1, 3}}));
+        all.add(new QuizQuestion(
+                "How important is a familiar Instagram feel?",
+                new String[]{"Not important", "Somewhat", "Very important"},
+                new int[][]{{3, 2, 0}, {1, 3, 1}, {0, 1, 3}}));
+        all.add(new QuizQuestion(
+                "Final direction",
+                new String[]{"I want the cleanest setup", "I want a balanced setup", "I want the most familiar setup"},
+                new int[][]{{3, 2, 0}, {1, 3, 1}, {0, 1, 3}}));
+
+        QuizQuestion[] array = all.toArray(new QuizQuestion[0]);
+        if (maxQuestions >= array.length) return array;
+        QuizQuestion[] selected = new QuizQuestion[maxQuestions];
+        System.arraycopy(array, 0, selected, 0, maxQuestions);
+        return selected;
+    }
+
+    private static String deriveQuizProfile(QuizQuestion[] questions, int[] picks) {
+        int[] scores = new int[]{0, 0, 0};
+        for (int i = 0; i < questions.length; i++) {
+            if (picks[i] < 0) continue;
+            int[] weights = questions[i].weights[picks[i]];
+            scores[0] += weights[0];
+            scores[1] += weights[1];
+            scores[2] += weights[2];
+        }
+        if (scores[0] >= scores[1] && scores[0] >= scores[2]) return "minimal";
+        if (scores[1] >= scores[0] && scores[1] >= scores[2]) return "compact";
+        return "familiar";
+    }
+
+    private static List<String> profileChanges(String profile) {
+        List<String> changes = new ArrayList<>();
+        if ("minimal".equals(profile)) {
+            changes.add("Hide the home feed");
+            changes.add("Hide Explore and Reels");
+            changes.add("Hide Stories, Notes and suggestions");
+            changes.add("Keep Messages as the landing page");
+            changes.add("Use a very compact navigation bar");
+            return changes;
+        }
+        if ("compact".equals(profile)) {
+            changes.add("Hide the feed and a good part of the clutter");
+            changes.add("Keep Search and Messages available");
+            changes.add("Hide Reels, stories and ads more often");
+            changes.add("Keep a balanced, lighter layout");
+            changes.add("Set Messages as the landing page");
+            return changes;
+        }
+        changes.add("Keep the home feed visible");
+        changes.add("Keep Search and the classic bar layout available");
+        changes.add("Hide only the heaviest distractions");
+        changes.add("Keep Instagram familiar and legible");
+        changes.add("Use Home as the default landing page");
+        return changes;
     }
 
     private static void buildUpdates(Context context, LinearLayout column) {
         LinearLayout updates = addGroup(context, column);
         addRow(context, updates, "Automatic update check", "auto_update", Config.isAutoUpdateEnabled());
+        addRow(context, updates, "Early-access beta builds", "beta_updates", Config.isBetaUpdatesEnabled());
         sealGroup(context, updates);
 
         Button checkUpdate = makeButton(context, "Check for updates", SURFACE_CONTAINER_HIGH, ON_SURFACE, true);
         checkUpdate.setOnClickListener(v -> UpdateChecker.checkNow(context));
         column.addView(checkUpdate, stackedButtonParams(context, 12));
+
+        Button history = makeButton(context, "Version history", SURFACE_CONTAINER_HIGH, ON_SURFACE, true);
+        history.setOnClickListener(v -> UpdateChecker.showVersionHistory(context));
+        column.addView(history, stackedButtonParams(context, 12));
     }
 
     private static String displaySummary() {
@@ -976,6 +1309,7 @@ public final class Settings {
 
     private static void onDone(Context context) {
         if (context == null) return;
+        Config.applyPendingChanges();
         // A pending change restarts straight away (no dialog to back out of).
         if (Config.isRestartPending()) {
             CacheCleaner.clearAndRestart(context);
@@ -1246,7 +1580,7 @@ public final class Settings {
                 btn.setChecked(!isChecked);
                 return;
             }
-            Config.setBlocked(key, isChecked);
+            Config.setPendingBlocked(key, isChecked);
             Config.setNeedsRestart();
             if (onChanged != null) onChanged.run();
         });
@@ -1266,10 +1600,14 @@ public final class Settings {
 
     private static String supportText(String key) {
         if (key.equals("auto_update")) return "Check GitHub for a new version on launch.";
+        if (key.equals("beta_updates")) return "Allow beta and preview builds to appear in the updater.";
+        if (key.equals("privacy_mode")) return "Block analytics, telemetry and tracking endpoints beyond the normal content filter.";
+        if (key.equals("strict_privacy_mode")) return "Apply the stricter privacy filter for telemetry, attribution and tracking domains.";
         if (key.equals("block_ads")) return "Block sponsored ads across Instagram.";
         if (key.equals("limit_following_feed")) return "Show only accounts you follow (needs the feed unblocked).";
         if (key.equals("hide_toasts")) return "Hide every Instagram popup, including “couldn’t refresh feed”.";
         if (key.equals("force_sdr")) return "Keep blacks deep by stopping Instagram forcing HDR on the UI.";
+        if (key.equals("show_stories_in_messages")) return "Show the story tray at the top of the Messages inbox.";
         if (key.equals("block_friends_lane")) return "Hide the Friends tab and its avatars in the Reels header.";
         if (key.equals("block_notifications")) return "Hide the notifications (heart) button in the feed header.";
         if (key.equals("nav_show_home")) {

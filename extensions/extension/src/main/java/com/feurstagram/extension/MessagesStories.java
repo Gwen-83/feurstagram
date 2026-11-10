@@ -14,14 +14,12 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Quoicouview mode (experimental, off by default): Messages becomes the app's
- * main page and the stories tray sits at the top of it, under its search bar,
- * with Home turned off;
- * the notifications button of Home's header moves to the inbox's header.
+ * Optional stories tray for the Messages inbox: when the setting is enabled,
+ * the tray sits at the top of the inbox, under its search bar, and the app
+ * reuses Instagram's own stories flow instead of inventing a separate mode.
  *
- * The Home tab and the landing page are handled by {@link Config} (Home counts
- * as hidden, Messages as shown, the landing page is Messages). The stories go
- * through Instagram's own code, hooked by the Quoicouview patch:
+ * The stories go through Instagram's own code, hooked by the MessagesStories
+ * patch:
  *
  * <h3>A row of the inbox</h3>
  * The inbox is an {@code IgRecyclerViewAdapter}: a list of models, each drawn
@@ -84,9 +82,9 @@ import java.util.List;
  * ({@link #canScrollHorizontally}). The tray and the notes, which are checked first,
  * still scroll as they do on Home.
  */
-public final class Quoicouview {
+public final class MessagesStories {
 
-    private Quoicouview() {}
+    private MessagesStories() {}
 
     /** The tab-bar root of the current window, to find the feed's tray and the inbox. */
     private static WeakReference<ViewGroup> sRoot = new WeakReference<>(null);
@@ -128,9 +126,9 @@ public final class Quoicouview {
     /** The list field of the list-update class, found once. */
     private static Field sUpdateList;
 
-    /** Install on the tab-bar root; inert unless the mode is on. */
+    /** Install on the tab-bar root only while the setting is enabled. */
     static void install(ViewGroup root) {
-        if (root == null || !Config.isQuoicouviewEnabled()) return;
+        if (root == null || !Config.isStoriesInMessagesShown()) return;
         sRoot = new WeakReference<>(root);
         // The feed builds its tray after the inbox may have bound the row, and
         // rebuilds it now and then: place it in the row whenever it shows up.
@@ -148,16 +146,15 @@ public final class Quoicouview {
         });
     }
 
-    // --- Called from Instagram's code (Quoicouview patch) -------------------------
+    // --- Called from Instagram's code (MessagesStories patch) -------------------------
 
     /**
      * Called as each {@code IgRecyclerViewAdapter} is built: the stories row type
-     * to register in it, or null. Every adapter gets it while the mode is on (a
-     * row type no list uses costs nothing); only the inbox's list ever holds the
-     * row's model.
+     * to register in it, or null. The setting decides whether the inbox gets the
+     * row; other adapters simply ignore it.
      */
     public static Object storiesRowDefinition() {
-        return Config.isQuoicouviewEnabled() ? new StoriesTrayRow() : null;
+        return Config.isStoriesInMessagesShown() ? new StoriesTrayRow() : null;
     }
 
     /**
@@ -167,13 +164,25 @@ public final class Quoicouview {
      */
     public static void onListUpdate(Object adapter, Object update) {
         try {
-            if (!Config.isQuoicouviewEnabled() || adapter == null || update == null) return;
+            if (!Config.isStoriesInMessagesShown() || adapter == null || update == null) return;
             if (!isInboxAdapter(adapter)) return;
             Field field = updateList(update);
             if (field == null) return;
             @SuppressWarnings("unchecked")
             List<Object> rows = (List<Object>) field.get(update);
             if (rows == null) return;
+            boolean showTray = Config.isStoriesInMessagesShown() && !Config.isStoriesBlocked();
+            if (!showTray) {
+                boolean changed = false;
+                for (int i = rows.size() - 1; i >= 0; i--) {
+                    if (rows.get(i) == StoriesTrayRow.Model.INSTANCE) {
+                        rows.remove(i);
+                        changed = true;
+                    }
+                }
+                if (changed) field.set(update, rows);
+                return;
+            }
             List<Object> withTray = new ArrayList<>(rows.size() + 1);
             int at = 0;
             for (Object row : rows) {
@@ -221,7 +230,7 @@ public final class Quoicouview {
      * before it opens a story: also true when the tray is on screen in the inbox.
      */
     public static boolean isStoryTrayVisible(boolean feedVisible) {
-        if (feedVisible || !Config.isQuoicouviewEnabled()) return feedVisible;
+        if (feedVisible || !Config.isStoriesInMessagesShown()) return feedVisible;
         View tray = tray();
         return tray != null && tray.isShown() && tray.getParent() instanceof StoriesTrayRow.Host;
     }
@@ -246,7 +255,7 @@ public final class Quoicouview {
     /** The controller to resume: never twice in a row, nor while a viewer covers the inbox. */
     private static Object resumeController() {
         if (sResumedController.get() != null || sStackedViewer.get() != null || sAwaitingViewer
-                || !Config.isQuoicouviewEnabled()) {
+                || !Config.isStoriesInMessagesShown()) {
             return null;
         }
         Object controller = sTrayController.get();
@@ -298,7 +307,7 @@ public final class Quoicouview {
     /** Called by the story launcher as it opens a viewer, with the launch's parameters. */
     public static void onStoryViewerLaunch(Object params) {
         sStackNextViewer = params != null && params == sTrayLaunch.get()
-                && Config.isQuoicouviewEnabled() && isStoryTrayVisible(false);
+                && Config.isStoriesInMessagesShown() && isStoryTrayVisible(false);
     }
 
     /**
@@ -345,52 +354,23 @@ public final class Quoicouview {
      * stories tray. This mode only stands on the first, so it is forced.
      */
     public static Object forcedNavigationVariant(Class<?> variants) {
-        Boolean forced = sForcesVariant;
-        if (forced == null) {
-            if (Config.getAppContext() == null) return null;
-            forced = Config.isQuoicouviewEnabled();
-            sForcesVariant = forced;
-        }
-        if (!forced) return null;
-        if (sForcedVariant == null) {
-            for (Object variant : variants.getEnumConstants()) {
-                if ("REELS_SECOND".equals(((Enum<?>) variant).name())) sForcedVariant = variant;
-            }
-        }
-        return sForcedVariant;
+        return null;
     }
-
-    /** Settings changes restart the process, and the variant is asked all over the app. */
-    private static Boolean sForcesVariant;
-
-    private static Object sForcedVariant;
 
     /**
      * Called by each tab page of the pager as it is created: whether it loads its
-     * content right away, when Instagram says not to. The pages are built empty
-     * and fill up when first shown, and Home's is never shown here if the app did
-     * not start on it (a notification, a link): it holds the stories tray and has
-     * to load anyway.
+     * content right away, when Instagram says not to. The toggle is kept out of
+     * the navigation logic and only affects the Messages tray injection.
      */
     public static boolean loadsTabEagerly(boolean eager, android.os.Bundle arguments) {
-        try {
-            if (eager || arguments == null || !Config.isQuoicouviewEnabled()) return eager;
-            String tab = arguments.getString("TAB_FRAGMENT_TAG");
-            return tab != null && tab.startsWith("fragment_feed");
-        } catch (Throwable ignored) {
-            return eager;
-        }
+        return eager;
     }
 
     // --- The camera ----------------------------------------------------------------
 
-    /**
-     * Called where the tab controller decides whether the camera panel is on and
-     * whether a swipe from the main page may reach it, each time it found that
-     * Home is not the current tab: whether Messages counts as the main page.
-     */
+    /** The stories tray is an optional overlay, not a new navigation mode. */
     public static boolean messagesIsMainPage() {
-        return Config.isQuoicouviewEnabled();
+        return false;
     }
 
     /**
@@ -402,7 +382,7 @@ public final class Quoicouview {
     public static boolean canScrollHorizontally(View view, int direction) {
         boolean canScroll = view.canScrollHorizontally(direction);
         try {
-            if (!canScroll || direction >= 0 || !Config.isQuoicouviewEnabled()
+            if (!canScroll || direction >= 0 || !Config.isStoriesInMessagesShown()
                     || view.getLayoutDirection() != View.LAYOUT_DIRECTION_LTR) {
                 return canScroll;
             }

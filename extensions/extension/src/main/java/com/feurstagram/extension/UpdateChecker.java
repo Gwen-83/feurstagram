@@ -75,15 +75,16 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public final class UpdateChecker implements Runnable {
 
     private static final String REPO = "Gwen-83/feurstagram";
-    private static final String UPDATE_JSON_URL = "https://pub-8fc93b304f734838871d16cf8dfe2dc5.r2.dev/version.json";
+    private static final String STABLE_UPDATE_JSON_URL = "https://pub-8fc93b304f734838871d16cf8dfe2dc5.r2.dev/version.json";
+    private static final String BETA_UPDATE_JSON_URL = "https://pub-8fc93b304f734838871d16cf8dfe2dc5.r2.dev/version-beta.json";
     private static final String LATEST_API = "https://api.github.com/repos/" + REPO + "/releases/latest";
-    private static final String LATEST_PAGE = UPDATE_JSON_URL;
+    private static final String LATEST_PAGE = STABLE_UPDATE_JSON_URL;
     private static final String RELEASE_BY_TAG = "https://api.github.com/repos/" + REPO + "/releases/tags/";
     private static final String USER_AGENT = "Feurstagram-UpdateCheck";
     private static final String CUSTOM_VERSION_CODE_KEY = "feurstagram_custom_version_code";
     private static final String CUSTOM_VERSION_NAME_KEY = "feurstagram_custom_version_name";
-    private static final int CURRENT_CUSTOM_VERSION_CODE = 7;
-    private static final String CURRENT_CUSTOM_VERSION_NAME = "1.0.6";
+    private static final int CURRENT_CUSTOM_VERSION_CODE = 11;
+    private static final String CURRENT_CUSTOM_VERSION_NAME = "1.1.0";
 
     /** Action prefix for the per-session PackageInstaller status callback. */
     private static final String INSTALL_ACTION = "com.feurstagram.extension.INSTALL_STATUS";
@@ -182,11 +183,34 @@ public final class UpdateChecker implements Runnable {
         new Thread(new UpdateChecker(context, true)).start();
     }
 
+    private static String currentUpdateJsonUrl() {
+        return Config.isBetaUpdatesEnabled() ? BETA_UPDATE_JSON_URL : STABLE_UPDATE_JSON_URL;
+    }
+
+    private static boolean hasUsableReleaseMetadata(String body) {
+        return body != null && !body.trim().isEmpty()
+                && extractCustomVersionCode(body) > 0
+                && extractCustomApkUrl(body) != null;
+    }
+
+    private static String fetchUpdateJson() throws Exception {
+        String preferred = currentUpdateJsonUrl();
+        String body = fetch(preferred);
+        if (hasUsableReleaseMetadata(body)) return body;
+
+        if (!STABLE_UPDATE_JSON_URL.equals(preferred)) {
+            String stable = fetch(STABLE_UPDATE_JSON_URL);
+            if (hasUsableReleaseMetadata(stable)) return stable;
+        }
+
+        return body;
+    }
+
     @Override
     public void run() {
         Handler ui = new Handler(Looper.getMainLooper());
         try {
-            String body = fetch(UPDATE_JSON_URL);
+            String body = fetchUpdateJson();
 
             String versionName = extractCustomVersionName(body);
             int versionCode = extractCustomVersionCode(body);
@@ -448,6 +472,161 @@ public final class UpdateChecker implements Runnable {
         return value.replace('-', '.');
     }
 
+    public static final class ReleaseHistoryEntry {
+        public final String tag;
+        public final String body;
+
+        ReleaseHistoryEntry(String tag, String body) {
+            this.tag = tag;
+            this.body = body == null ? "" : body;
+        }
+    }
+
+    static List<ReleaseHistoryEntry> parseReleaseHistory(String json) {
+        List<ReleaseHistoryEntry> out = new ArrayList<>();
+        if (json == null || json.trim().isEmpty()) return out;
+
+        int index = 0;
+        while (true) {
+            int tagAt = json.indexOf("\"tag_name\"", index);
+            if (tagAt < 0) break;
+            int objectStart = json.lastIndexOf('{', tagAt);
+            if (objectStart < 0) break;
+            int objectEnd = objectStart;
+            int depth = 0;
+            for (int i = objectStart; i < json.length(); i++) {
+                char c = json.charAt(i);
+                if (c == '{') depth++;
+                else if (c == '}') {
+                    depth--;
+                    if (depth == 0) {
+                        objectEnd = i;
+                        break;
+                    }
+                }
+            }
+            if (objectEnd <= objectStart) break;
+            String object = json.substring(objectStart, objectEnd + 1);
+            String tag = extractTagName(object);
+            String body = extractReleaseBody(object);
+            if (tag != null && !tag.trim().isEmpty()) {
+                out.add(new ReleaseHistoryEntry(tag, body));
+            }
+            index = objectEnd + 1;
+        }
+        return out;
+    }
+
+    public static void showVersionHistory(final Context context) {
+        if (context == null) return;
+        Toast.makeText(context, "Loading version history…", Toast.LENGTH_SHORT).show();
+        new Thread(() -> {
+            Handler ui = new Handler(Looper.getMainLooper());
+            try {
+                String json = fetch("https://api.github.com/repos/" + REPO + "/releases");
+                final List<ReleaseHistoryEntry> releases = parseReleaseHistory(json);
+                ui.post(() -> showVersionHistoryDialog(context, releases));
+            } catch (Throwable t) {
+                ui.post(() -> {
+                    Toast.makeText(context, "Unable to load version history", Toast.LENGTH_LONG).show();
+                });
+            }
+        }, "feurstagram-version-history").start();
+    }
+
+    private static void showVersionHistoryDialog(Context context, List<ReleaseHistoryEntry> releases) {
+        if (context == null) return;
+        Settings.Page page = Settings.newPage(context);
+        Settings.addPageTitle(page, "Version history", "Every released Feurstagram version");
+
+        if (releases == null || releases.isEmpty()) {
+            TextView empty = new TextView(context);
+            Settings.body(empty);
+            empty.setText("No release history is available right now.");
+            empty.setPadding(Settings.dp(context, 16), Settings.dp(context, 12), Settings.dp(context, 16), 0);
+            page.content.addView(empty);
+        } else {
+            LinearLayout list = new LinearLayout(context);
+            list.setOrientation(LinearLayout.VERTICAL);
+            for (int i = 0; i < releases.size(); i++) {
+                final ReleaseHistoryEntry entry = releases.get(i);
+                LinearLayout row = makeHistoryRow(context, entry.tag, summarizeHistory(entry.body));
+                row.setOnClickListener(v -> openVersionHistoryEntry(context, entry));
+                list.addView(row);
+            }
+            page.content.addView(list);
+        }
+
+        final Dialog dialog = Settings.newPageDialog(context, page.root);
+        Button close = Settings.makeButton(context, "Close", Settings.PRIMARY, Settings.ON_PRIMARY, true);
+        close.setOnClickListener(v -> dialog.dismiss());
+        page.addAction(close);
+
+        dialog.show();
+    }
+
+    private static LinearLayout makeHistoryRow(Context context, String label, String support) {
+        LinearLayout row = new LinearLayout(context);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(Settings.dp(context, 20), Settings.dp(context, 16), Settings.dp(context, 20), Settings.dp(context, 16));
+        row.setMinimumHeight(Settings.dp(context, 64));
+
+        LinearLayout texts = new LinearLayout(context);
+        texts.setOrientation(LinearLayout.VERTICAL);
+        texts.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        TextView labelView = new TextView(context);
+        labelView.setText(label);
+        labelView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f);
+        labelView.setTextColor(Settings.ON_SURFACE);
+        texts.addView(labelView);
+
+        if (support != null) {
+            TextView supportView = new TextView(context);
+            supportView.setText(support);
+            supportView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
+            supportView.setTextColor(Settings.ON_SURFACE_VARIANT);
+            supportView.setLineSpacing(0f, 1.1f);
+            supportView.setPadding(0, Settings.dp(context, 2), 0, 0);
+            texts.addView(supportView);
+        }
+
+        row.addView(texts);
+        return row;
+    }
+
+    private static void openVersionHistoryEntry(Context context, ReleaseHistoryEntry entry) {
+        if (context == null || entry == null) return;
+        Settings.Page page = Settings.newPage(context);
+        Settings.addPageTitle(page, entry.tag, "Release notes");
+
+        LinearLayout notes = new LinearLayout(context);
+        notes.setOrientation(LinearLayout.VERTICAL);
+        notes.setBackground(Settings.roundedRect(Settings.SURFACE_CONTAINER, 24f, context));
+        int pad = Settings.dp(context, 20);
+        notes.setPadding(pad, Settings.dp(context, 8), pad, pad);
+        renderNotes(context, notes, entry.body == null || entry.body.trim().isEmpty()
+                ? "No detailed notes were published for this version." : entry.body);
+        page.content.addView(notes, marginParams(context, ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 16));
+
+        final Dialog dialog = Settings.newPageDialog(context, page.root);
+        Button close = Settings.makeButton(context, "Back", Settings.PRIMARY, Settings.ON_PRIMARY, true);
+        close.setOnClickListener(v -> dialog.dismiss());
+        page.addAction(close);
+
+        dialog.show();
+    }
+
+    private static String summarizeHistory(String body) {
+        if (body == null || body.trim().isEmpty()) return "No notes published";
+        String compact = body.replace("\r", "").replace("\n", " ");
+        compact = compact.replaceAll("\\s+", " ").trim();
+        if (compact.length() <= 100) return compact;
+        return compact.substring(0, 97).trim() + "...";
+    }
+
     /** Installed versionName (Instagram's), e.g. "435.0.0.37.76". "0" on failure. */
     private String installedVersion() {
         // A debug build reports an ancient version so the whole update flow can be
@@ -529,10 +708,10 @@ public final class UpdateChecker implements Runnable {
     private static void loadNotes(Context context, String tag, String version, boolean markSeen) {
         Handler ui = new Handler(Looper.getMainLooper());
         try {
-            String json = fetch(UPDATE_JSON_URL);
+            String json = fetchUpdateJson();
             final String notes = extractCustomReleaseNotes(json);
             if (notes != null) {
-                ui.post(() -> showWhatsNew(context, version, notes));
+                ui.post(() -> showWhatsNew(context, version, notes, null));
             }
             if (markSeen) Config.setLastSeenVersion(version);
         } catch (java.io.FileNotFoundException missing) {
@@ -545,59 +724,166 @@ public final class UpdateChecker implements Runnable {
     static void showLatestNotes(final Context context) {
         new Thread(() -> {
             try {
-                String json = fetch(UPDATE_JSON_URL);
+                String json = fetchUpdateJson();
                 String tag = extractCustomVersionName(json);
                 String notes = extractCustomReleaseNotes(json);
                 if (notes == null) return;
                 new Handler(Looper.getMainLooper())
-                        .post(() -> showWhatsNew(context, tag == null ? "" : tag, notes));
+                        .post(() -> showWhatsNew(context, tag == null ? "" : tag, notes, null));
             } catch (Throwable ignored) {
             }
         }, "feurstagram-whatsnew-debug").start();
     }
 
-    private static void showWhatsNew(Context context, String version, String notes) {
-        try {
-            Dialog dialog = new Dialog(context);
-            dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
-
-            FrameLayout frame = Settings.cardFrame(context);
-            LinearLayout card = Settings.addCard(context, frame);
-
-            TextView title = new TextView(context);
-            title.setText("What's new");
-            Settings.titleLarge(title);
-            card.addView(title);
-
-            TextView subtitle = new TextView(context);
-            subtitle.setText("FeurStagram " + version);
-            Settings.body(subtitle);
-            subtitle.setPadding(0, Settings.dp(context, 4), 0, 0);
-            card.addView(subtitle);
-
-            ScrollView scroll = new ScrollView(context);
-            scroll.setVerticalScrollBarEnabled(false);
-            scroll.setVerticalFadingEdgeEnabled(true);
-            scroll.setFadingEdgeLength(Settings.dp(context, 24));
-            LinearLayout body = new LinearLayout(context);
-            body.setOrientation(LinearLayout.VERTICAL);
-            renderNotes(context, body, notes);
-            scroll.addView(body);
-            card.addView(scroll, marginParams(context, ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT, 8));
-            Settings.boundToFrame(frame, card, scroll);
-
-            Button done = Settings.makeButton(context, "Got it", Settings.PRIMARY, Settings.ON_PRIMARY, true);
-            done.setOnClickListener(v -> dialog.dismiss());
-            card.addView(done, marginParams(context, ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT, 20));
-
-            dialog.setContentView(frame);
-            dialog.setCanceledOnTouchOutside(true);
-            Settings.styleWindow(dialog, 0, 0.6f);
-            dialog.show();
-        } catch (Throwable ignored) {
+    static List<String> splitReleaseSections(String markdown) {
+        List<String> sections = new ArrayList<>();
+        if (markdown == null || markdown.trim().isEmpty()) {
+            sections.add("No detailed release notes were provided for this update.");
+            return sections;
         }
+
+        String[] lines = markdown.split("\\R");
+        StringBuilder current = new StringBuilder();
+        for (String raw : lines) {
+            String line = raw == null ? "" : raw.trim();
+            if (line.isEmpty()) {
+                if (current.length() > 0 && current.charAt(current.length() - 1) != '\n') {
+                    current.append('\n');
+                }
+                continue;
+            }
+            if (line.startsWith("#") || line.startsWith("---")) {
+                if (current.length() > 0) {
+                    String block = current.toString().trim();
+                    if (!block.isEmpty()) sections.add(block);
+                    current.setLength(0);
+                }
+                if (line.startsWith("#")) {
+                    current.append(line).append('\n');
+                }
+                continue;
+            }
+            if (current.length() > 0 && current.charAt(current.length() - 1) != '\n') {
+                current.append('\n');
+            }
+            current.append(line);
+        }
+        if (current.length() > 0) {
+            String block = current.toString().trim();
+            if (!block.isEmpty()) sections.add(block);
+        }
+        if (sections.isEmpty()) {
+            sections.add(markdown.trim());
+        }
+        return sections;
+    }
+
+    static String whatsNewPrimaryActionLabel(String apkUrl) {
+        if (apkUrl == null || apkUrl.trim().isEmpty()) return "Release page";
+        return "Update";
+    }
+
+    private static void showWhatsNew(Context context, String version, String notes) {
+        showWhatsNew(context, version, notes, null);
+    }
+
+    private static void showWhatsNew(Context context, String version, String notes, String apkUrl) {
+        if (context == null) return;
+        final List<String> sections = splitReleaseSections(notes);
+        final int[] index = {0};
+        final String primaryAction = whatsNewPrimaryActionLabel(apkUrl);
+        final boolean hasUpdateAction = apkUrl != null && !apkUrl.trim().isEmpty();
+
+        final Dialog dialog = new Dialog(context);
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+
+        Settings.Page page = Settings.newPage(context);
+        final Runnable[] refresh = new Runnable[1];
+        refresh[0] = new Runnable() {
+            @Override
+            public void run() {
+                page.header.removeAllViews();
+                page.content.removeAllViews();
+                page.actions.removeAllViews();
+
+                Settings.addPageTitle(page,
+                        "What's new",
+                        "FeurStagram " + version + "  •  " + (index[0] + 1) + "/" + sections.size());
+
+                LinearLayout body = new LinearLayout(context);
+                body.setOrientation(LinearLayout.VERTICAL);
+                body.setBackground(Settings.roundedRect(Settings.SURFACE_CONTAINER, 24f, context));
+                int pad = Settings.dp(context, 20);
+                body.setPadding(pad, Settings.dp(context, 10), pad, pad);
+                renderNotes(context, body, sections.get(index[0]));
+                page.content.addView(body, marginParams(context,
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, 12));
+
+                if (sections.size() > 1) {
+                    Button previous = Settings.makeButton(context, "Previous", 0, Settings.ON_SURFACE, false);
+                    previous.setBackground(Settings.outlined(context, Settings.OUTLINE_VARIANT));
+                    previous.setEnabled(index[0] > 0);
+                    previous.setAlpha(index[0] > 0 ? 1f : 0.45f);
+                    previous.setOnClickListener(v -> {
+                        if (index[0] > 0) {
+                            index[0]--;
+                            refresh[0].run();
+                        }
+                    });
+                    page.addAction(previous);
+
+                    Button next = Settings.makeButton(context,
+                            index[0] == sections.size() - 1 ? "Done" : "Next",
+                            Settings.PRIMARY, Settings.ON_PRIMARY, true);
+                    next.setOnClickListener(v -> {
+                        if (index[0] < sections.size() - 1) {
+                            index[0]++;
+                            refresh[0].run();
+                        } else {
+                            dialog.dismiss();
+                        }
+                    });
+                    page.addAction(next);
+
+                    if (index[0] == sections.size() - 1 && hasUpdateAction) {
+                        Button update = Settings.makeButton(context, primaryAction, Settings.PRIMARY, Settings.ON_PRIMARY, true);
+                        update.setOnClickListener(v -> {
+                            dialog.dismiss();
+                            if (!canRequestInstall(context)) {
+                                requestInstallPermission(context);
+                                Toast.makeText(context, "Allow installing apps, then tap Update again.", Toast.LENGTH_LONG).show();
+                                return;
+                            }
+                            Updater.start(context, new Release(version, notes, apkUrl, -1L));
+                        });
+                        page.addAction(update);
+                    }
+                } else {
+                    Button done = Settings.makeButton(context, "Got it", Settings.PRIMARY, Settings.ON_PRIMARY, true);
+                    done.setOnClickListener(v -> dialog.dismiss());
+                    page.addAction(done);
+                    if (hasUpdateAction) {
+                        Button update = Settings.makeButton(context, primaryAction, Settings.PRIMARY, Settings.ON_PRIMARY, true);
+                        update.setOnClickListener(v -> {
+                            dialog.dismiss();
+                            if (!canRequestInstall(context)) {
+                                requestInstallPermission(context);
+                                Toast.makeText(context, "Allow installing apps, then tap Update again.", Toast.LENGTH_LONG).show();
+                                return;
+                            }
+                            Updater.start(context, new Release(version, notes, apkUrl, -1L));
+                        });
+                        page.addAction(update);
+                    }
+                }
+            }
+        };
+
+        dialog.setContentView(page.root);
+        dialog.setCanceledOnTouchOutside(true);
+        Settings.styleWindow(dialog, 0, 0.6f);
+        refresh[0].run();
+        dialog.show();
     }
 
     // --- "Update available" page ----------------------------------------------
@@ -639,6 +925,14 @@ public final class UpdateChecker implements Runnable {
             later.setBackground(Settings.outlined(context, Settings.OUTLINE_VARIANT));
             later.setOnClickListener(v -> dialog.dismiss());
             page.addAction(later);
+
+            Button details = Settings.makeButton(context, "Details", Settings.SURFACE_CONTAINER_HIGH,
+                    Settings.ON_SURFACE, true);
+            details.setOnClickListener(v -> {
+                dialog.dismiss();
+                if (release.notes != null) showWhatsNew(context, release.tag, release.notes, release.apkUrl);
+            });
+            page.addAction(details);
 
             Button update = Settings.makeButton(context,
                     canInstall ? "Update" : "Release page", Settings.PRIMARY, Settings.ON_PRIMARY, true);
@@ -1039,8 +1333,9 @@ public final class UpdateChecker implements Runnable {
                 }
 
                 setStatus("Preparing installation…");
-                storeInstalledCustomVersion(extractCustomVersionCode(fetch(UPDATE_JSON_URL)),
-                        extractCustomVersionName(fetch(UPDATE_JSON_URL)));
+                String manifest = fetchUpdateJson();
+                storeInstalledCustomVersion(extractCustomVersionCode(manifest),
+                        extractCustomVersionName(manifest));
                 stage(dest);
             } catch (Throwable t) {
                 if (dest != null) dest.delete();
@@ -1234,7 +1529,7 @@ public final class UpdateChecker implements Runnable {
 
     private static void openReleasePage(Context context) {
         try {
-            Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(LATEST_PAGE));
+            Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(currentUpdateJsonUrl()));
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             context.startActivity(intent);
         } catch (Throwable t) {

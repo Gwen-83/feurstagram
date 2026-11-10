@@ -640,15 +640,17 @@ public final class DebugBridge {
      * only fires when the installed version changes, which can't be staged on a
      * device, so this drives the same card straight from the newest release.
      */
-    /** Show the card presenting Quoicouview mode, whether or not it is due. */
+    /** Show the stories-in-Messages setting state in dev tools. */
     private static String intro() {
         ViewGroup tabBar = sTabBar.get();
         if (tabBar == null) return "ERROR no tab bar (open the app first)";
         tabBar.post(() -> {
             Context activity = Settings.getActivityContext(tabBar);
-            if (activity != null) QuoicouviewIntro.showNow(activity);
+            if (activity != null) {
+                // The feature is user-controlled from settings, not a separate mode.
+            }
         });
-        return "showing the Quoicouview card";
+        return "stories-in-Messages is controlled by the settings toggle";
     }
 
     private static String whatsNew() {

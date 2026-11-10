@@ -1,6 +1,6 @@
 {
-  "versionCode": 7,
-  "versionName": "1.0.6",
+  "versionCode": 11,
+  "versionName": "1.1.0",
   "apkUrl": "https://pub-8fc93b304f734838871d16cf8dfe2dc5.r2.dev/feurstagram.apk",
-  "releaseNotes": "Version 1.0.6 : nettoyage des modes expérimentaux, verrouillage du comportement en mode personnalisé dès qu’une configuration sort des presets par défaut, et correction de la logique de sélection des presets."
+  "releaseNotes": "# Feurstagram 1.1.0\n\n## Interface et personnalisation\n- Les réglages reflètent désormais l’état réel de l’application, sans garder un bouton actif après une modification non validée.\n- Ajout de l’historique des versions dans la page Updates pour relire les notes de chaque release.\n- Les sections de personnalisation et de mise à jour ont été stabilisées pour rester cohérentes sur les écrans larges et dans les parcours de validation.\n\n## Mises à jour et préversions\n- Le flux de mise à jour affiche désormais les nouveautés avec une navigation plus claire entre les sections et l’action finale de mise à jour.\n- Les préversions bêta restent séparées des versions stables et doivent être activées explicitement.\n- Le fichier version.json est synchronisé avec les versions visibles dans l’application et les notes de publication.\n\n## Correctifs et stabilité\n- Correction du bug où un switch restait coché après une modification non appliquée.\n- Stabilisation du comportement des stories dans Messages et des écrans de paramètres.\n- Nettoyage de la logique de versionnage pour la prochaine release et amélioration de la cohérence du projet.\n\n## Notes de publication\n- Cette version cible la fiabilité du paramétrage et la clarté de l’historique de versions.\n- Le build inclut la correction du statut des boutons non validés ainsi que l’accès à l’historique des releases passées."
 }

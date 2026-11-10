@@ -4,17 +4,17 @@ import android.content.Context;
 import android.widget.FrameLayout;
 
 /**
- * The stories row of the Direct inbox in Quoicouview mode: a row type of
- * Instagram's own list adapter ({@code IgRecyclerViewAdapter}), like the Notes
- * tray row or a thread.
+ * The stories row of the Direct inbox when the setting is enabled: a row type
+ * of Instagram's own list adapter ({@code IgRecyclerViewAdapter}), like the
+ * Notes tray row or a thread.
  *
  * Instagram's row types extend an obfuscated "item definition" base class
  * (create a view holder, name the model class it shows, bind a model to a
- * holder). This class cannot name it at compile time, so the Quoicouview patch
- * makes it a subclass of that base when patching and adds the three methods
- * under the base's obfuscated names, each calling into {@link Quoicouview}:
- * {@code createStoriesRow} (in a {@link Holder}), the {@link Model} class,
- * {@code bindStoriesRow}.
+ * holder). This class cannot name it at compile time, so the MessagesStories
+ * patch makes it a subclass of that base when patching and adds the three
+ * methods under the base's obfuscated names, each calling into
+ * {@link MessagesStories}: {@code createStoriesRow} (in a {@link Holder}), the
+ * {@link Model} class, {@code bindStoriesRow}.
  * Likewise {@link Model} is made to implement Instagram's list-model interface,
  * whose obfuscated content-equality method is bridged to
  * {@link Model#sameContentAs}.

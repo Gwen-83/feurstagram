@@ -1,20 +1,20 @@
-package com.feurstagram.patches.quoicouview
+package com.feurstagram.patches.messages_stories
 
 import app.morphe.patcher.patch.PatchException
 import app.morphe.patcher.patch.resourcePatch
 import com.feurstagram.patches.shared.Constants.COMPATIBILITY_INSTAGRAM
 
 /** Bundled in the patch jar, copied to the same path under the APK's assets. */
-private const val SCREENSHOT = "feurstagram/quoicouview.jpg"
+private const val SCREENSHOT = "feurstagram/messages_stories.jpg"
 
-// The extension is code only, so the screenshot shown by the card presenting
-// Quoicouview mode (QuoicouviewIntro) travels in the patch jar and is written
-// into the APK's assets, where the extension opens it with AssetManager.
+// The extension is code only, so the screenshot for the optional Direct stories
+// tray travels in the patch jar and is written into the APK's assets, where the
+// extension opens it with AssetManager.
 @Suppress("unused")
-val quoicouviewAssetsPatch = resourcePatch(
-    name = "Quoicouview assets",
-    description = "Adds the screenshot shown by the card presenting Quoicouview mode.",
-    default = false,
+val messages_storiesAssetsPatch = resourcePatch(
+    name = "MessagesStories assets",
+    description = "Adds the bundled screenshot for the optional stories-in-Messages tray.",
+    default = true,
 ) {
     compatibleWith(COMPATIBILITY_INSTAGRAM)
 

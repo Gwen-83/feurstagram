@@ -87,6 +87,32 @@ public final class Block {
             "/commerce/product_collections/ads_collection_page/",
     };
 
+    /** Privacy-focused telemetry and attribution paths blocked when privacy mode is enabled. */
+    private static final String[] PRIVACY_TRACKING_PATHS = {
+            "/logging/",
+            "/telemetry/",
+            "/analytics/",
+            "/metrics/",
+            "/tracking/",
+            "/attribution/",
+            "/device_register/",
+            "/api/v1/stats/",
+            "/api/v1/insights/",
+            "/api/v1/measure/",
+            "/data/",
+    };
+
+    /** Extra endpoints cut in the very strict privacy mode. */
+    private static final String[] STRICT_PRIVACY_TRACKS = {
+            "/fb_telemetry/",
+            "/session/",
+            "/performance/",
+            "/event_logging/",
+            "/fizz/",
+            "/graph.facebook.com/",
+            "/api/v1/ads/",
+    };
+
     /** Main hook: throw if this request should be blocked. */
     public static void throwIfBlocked(URI uri) throws IOException {
         if (uri == null) return;
@@ -115,17 +141,19 @@ public final class Block {
         // No trailing slash: the family has a "_www" sibling
         // (/feed/injected_reels_media_www/) that a slash-terminated match misses.
         if (path.contains("/feed/injected_reels_media")
-                || path.contains("/logging/")
                 || path.contains("/async_ads_privacy/")
                 || path.contains("/async_critical_notices/")
                 || isMediaSeen(path)
                 || path.contains("/api/v1/fbupload/")
-                || path.contains("/api/v1/stats/")
                 || path.contains("/api/v1/commerce/")
                 || path.contains("/api/v1/shopping/")
                 || path.contains("/api/v1/sellable_items/")) {
             throw blocked();
         }
+
+        boolean privacyActive = Config.isPrivacyModeEnabled() || Config.isStrictPrivacyModeEnabled();
+        if (privacyActive && containsAny(path, PRIVACY_TRACKING_PATHS)) throw blocked();
+        if (Config.isStrictPrivacyModeEnabled() && containsAny(path, STRICT_PRIVACY_TRACKS)) throw blocked();
     }
 
     /**

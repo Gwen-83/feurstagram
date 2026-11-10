@@ -1,4 +1,4 @@
-package com.feurstagram.patches.quoicouview
+package com.feurstagram.patches.messages_stories
 
 import app.morphe.patcher.Fingerprint
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
@@ -29,7 +29,7 @@ import com.android.tools.smali.dexlib2.immutable.ImmutableMethodParameter
 import com.feurstagram.patches.shared.Constants.COMPATIBILITY_INSTAGRAM
 import com.feurstagram.patches.shared.Constants.EXTENSION
 
-private const val QUOICOUVIEW = "Lcom/feurstagram/extension/Quoicouview;"
+private const val MESSAGES_STORIES = "Lcom/feurstagram/extension/MessagesStories;"
 private const val ROW = "Lcom/feurstagram/extension/StoriesTrayRow;"
 private const val ROW_MODEL = "Lcom/feurstagram/extension/StoriesTrayRow\$Model;"
 private const val ROW_HOLDER = "Lcom/feurstagram/extension/StoriesTrayRow\$Holder;"
@@ -111,12 +111,11 @@ internal val Method.params get() = parameterTypes.map { it.toString() }
 internal fun methodRef(reference: Any?) = reference as? MethodReference
 
 @Suppress("unused")
-val quoicouviewPatch = bytecodePatch(
-    name = "Quoicouview mode",
-    description = "Lets the experimental Quoicouview mode put the stories tray at the top of the " +
-        "Direct inbox, as a row of the inbox list, open stories from there the way the feed " +
-        "opens them, and reach the story camera from Messages as from Home.",
-    default = false,
+val messages_storiesPatch = bytecodePatch(
+    name = "Stories in Messages",
+    description = "Adds the optional stories tray at the top of the Direct inbox, as a row of the " +
+        "inbox list, and keeps the stories flow working there when the user enables the setting.",
+    default = true,
 ) {
     compatibleWith(COMPATIBILITY_INSTAGRAM)
 
@@ -184,7 +183,7 @@ val quoicouviewPatch = bytecodePatch(
             addBridge(
                 createRow.name, createRow.params, holderType, registers = 5,
                 """
-                    invoke-static { p1, p2 }, $QUOICOUVIEW->createStoriesRow(Landroid/view/LayoutInflater;Landroid/view/ViewGroup;)Landroid/view/View;
+                    invoke-static { p1, p2 }, $MESSAGES_STORIES->createStoriesRow(Landroid/view/LayoutInflater;Landroid/view/ViewGroup;)Landroid/view/View;
                     move-result-object v0
                     new-instance v1, $ROW_HOLDER
                     invoke-direct { v1, v0 }, $ROW_HOLDER-><init>(Landroid/view/View;)V
@@ -202,7 +201,7 @@ val quoicouviewPatch = bytecodePatch(
                 bindRow.name, bindRow.params, "V", registers = 4,
                 """
                     iget-object v0, p1, $holderType->${itemView.name}:Landroid/view/View;
-                    invoke-static { v0 }, $QUOICOUVIEW->bindStoriesRow(Landroid/view/View;)V
+                    invoke-static { v0 }, $MESSAGES_STORIES->bindStoriesRow(Landroid/view/View;)V
                     return-void
                 """,
             )
@@ -239,7 +238,7 @@ val quoicouviewPatch = bytecodePatch(
             addInstructionsWithLabels(
                 0,
                 """
-                    invoke-static { }, $QUOICOUVIEW->storiesRowDefinition()Ljava/lang/Object;
+                    invoke-static { }, $MESSAGES_STORIES->storiesRowDefinition()Ljava/lang/Object;
                     move-result-object v0
                     if-eqz v0, :keep
                     check-cast v0, $definitionType
@@ -254,7 +253,7 @@ val quoicouviewPatch = bytecodePatch(
 
         igAdapterApply().addInstructions(
             0,
-            "invoke-static { p0, p1 }, $QUOICOUVIEW->onListUpdate(Ljava/lang/Object;Ljava/lang/Object;)V",
+            "invoke-static { p0, p1 }, $MESSAGES_STORIES->onListUpdate(Ljava/lang/Object;Ljava/lang/Object;)V",
         )
 
         // --- The layout the mode stands on: a tab pager, with a Messages tab -------------
@@ -281,7 +280,7 @@ val quoicouviewPatch = bytecodePatch(
                 0,
                 """
                     const-class v0, $variantType
-                    invoke-static { v0 }, $QUOICOUVIEW->forcedNavigationVariant(Ljava/lang/Class;)Ljava/lang/Object;
+                    invoke-static { v0 }, $MESSAGES_STORIES->forcedNavigationVariant(Ljava/lang/Class;)Ljava/lang/Object;
                     move-result-object v0
                     if-eqz v0, :server
                     check-cast v0, $variantType
@@ -307,7 +306,7 @@ val quoicouviewPatch = bytecodePatch(
             addInstructions(
                 result.location.index + 1,
                 """
-                    invoke-static { v$eager, v$arguments }, $QUOICOUVIEW->loadsTabEagerly(ZLandroid/os/Bundle;)Z
+                    invoke-static { v$eager, v$arguments }, $MESSAGES_STORIES->loadsTabEagerly(ZLandroid/os/Bundle;)Z
                     move-result v$eager
                 """,
             )
@@ -317,7 +316,7 @@ val quoicouviewPatch = bytecodePatch(
 
         // Both checks ask whether the feed is the surface the user is looking at;
         // with the tray in the inbox, the inbox is. Each answer goes through
-        // Quoicouview.isStoryTrayVisible, which says yes when the tray is on screen.
+        // MessagesStories.isStoryTrayVisible, which says yes when the tray is on screen.
         StoryLaunchEnvironmentFingerprint.method.apply {
             val returns = instructions.filter { it.opcode == Opcode.RETURN }
             if (returns.isEmpty()) throw PatchException("Story launch environment check has no return")
@@ -326,7 +325,7 @@ val quoicouviewPatch = bytecodePatch(
                 addInstructions(
                     ret.location.index,
                     """
-                        invoke-static { v$register }, $QUOICOUVIEW->isStoryTrayVisible(Z)Z
+                        invoke-static { v$register }, $MESSAGES_STORIES->isStoryTrayVisible(Z)Z
                         move-result v$register
                     """,
                 )
@@ -347,7 +346,7 @@ val quoicouviewPatch = bytecodePatch(
                 addInstructions(
                     result.location.index + 1,
                     """
-                        invoke-static { v$register }, $QUOICOUVIEW->isStoryTrayVisible(Z)Z
+                        invoke-static { v$register }, $MESSAGES_STORIES->isStoryTrayVisible(Z)Z
                         move-result v$register
                     """,
                 )
@@ -372,7 +371,7 @@ val quoicouviewPatch = bytecodePatch(
                     init.instructions.filter { it.opcode == Opcode.RETURN_VOID }.reversed().forEach { ret ->
                         init.addInstructions(
                             ret.location.index,
-                            "invoke-static/range { p0 .. p0 }, $QUOICOUVIEW->onTrayController(Ljava/lang/Object;)V",
+                            "invoke-static/range { p0 .. p0 }, $MESSAGES_STORIES->onTrayController(Ljava/lang/Object;)V",
                         )
                     }
                 }
@@ -387,7 +386,7 @@ val quoicouviewPatch = bytecodePatch(
                     method.addInstructionsWithLabels(
                         ret.location.index,
                         """
-                            invoke-static { }, $QUOICOUVIEW->$hook()Ljava/lang/Object;
+                            invoke-static { }, $MESSAGES_STORIES->$hook()Ljava/lang/Object;
                             move-result-object v0
                             if-eqz v0, :done
                             check-cast v0, $controllerType
@@ -434,7 +433,7 @@ val quoicouviewPatch = bytecodePatch(
         val params = (launchParams as RegisterRangeInstruction).startRegister
         launchStep.addInstructions(
             launchParams.location.index + 1,
-            "invoke-static/range { v$params .. v$params }, $QUOICOUVIEW->onTrayLaunch(Ljava/lang/Object;)V",
+            "invoke-static/range { v$params .. v$params }, $MESSAGES_STORIES->onTrayLaunch(Ljava/lang/Object;)V",
         )
 
         val launcher = StoryViewerPushFingerprint.method
@@ -493,12 +492,12 @@ val quoicouviewPatch = bytecodePatch(
             addBridge(
                 "feurstagramCommitStoryViewer", listOf("Ljava/lang/Object;"), "V", registers = 2,
                 """
-                    invoke-static { }, $QUOICOUVIEW->stacksStoryViewer()Z
+                    invoke-static { }, $MESSAGES_STORIES->stacksStoryViewer()Z
                     move-result v0
                     check-cast p0, $navigatorType
                     if-eqz v0, :replace
                     invoke-virtual { p0 }, $navigatorType->${addMethod.name}()V
-                    invoke-static { }, $QUOICOUVIEW->trayControllerToCover()Ljava/lang/Object;
+                    invoke-static { }, $MESSAGES_STORIES->trayControllerToCover()Ljava/lang/Object;
                     move-result-object v0
                     if-eqz v0, :covered
                     check-cast v0, $controllerType
@@ -521,14 +520,14 @@ val quoicouviewPatch = bytecodePatch(
         // before the method reuses that register.
         launcher.addInstructions(
             0,
-            "invoke-static/range { p1 .. p1 }, $QUOICOUVIEW->onStoryViewerLaunch(Ljava/lang/Object;)V",
+            "invoke-static/range { p1 .. p1 }, $MESSAGES_STORIES->onStoryViewerLaunch(Ljava/lang/Object;)V",
         )
 
         // The viewer itself: which one was stacked, and when it goes.
         mutableClassDefBy(STORY_VIEWER).apply {
             val create = methods.singleOrNull { it.name == "onCreate" && it.params == listOf("Landroid/os/Bundle;") }
                 ?: throw PatchException("Story viewer has no onCreate")
-            create.addInstructions(0, "invoke-static/range { p0 .. p0 }, $QUOICOUVIEW->onStoryViewerCreated(Ljava/lang/Object;)V")
+            create.addInstructions(0, "invoke-static/range { p0 .. p0 }, $MESSAGES_STORIES->onStoryViewerCreated(Ljava/lang/Object;)V")
             val destroy = methods.singleOrNull { it.name == "onDestroy" && it.parameterTypes.isEmpty() }
                 ?: throw PatchException("Story viewer has no onDestroy")
             // At the end: by then the viewer has handed the tray its closing animation.
@@ -536,7 +535,7 @@ val quoicouviewPatch = bytecodePatch(
                 destroy.addInstructionsWithLabels(
                     ret.location.index,
                     """
-                        invoke-static/range { p0 .. p0 }, $QUOICOUVIEW->trayControllerToUncover(Ljava/lang/Object;)Ljava/lang/Object;
+                        invoke-static/range { p0 .. p0 }, $MESSAGES_STORIES->trayControllerToUncover(Ljava/lang/Object;)Ljava/lang/Object;
                         move-result-object v0
                         if-eqz v0, :done
                         check-cast v0, $controllerType
@@ -574,29 +573,34 @@ val quoicouviewPatch = bytecodePatch(
         }
         val homeTab = tabConstant("FEED")
         val messagesTab = tabConstant("DIRECT")
-        // isCurrentTab(tab): the controller's one (tab)Z method the tab change calls.
+        // Instagram keeps changing the exact Home-current-tab predicate. Some builds
+        // expose a dedicated isCurrentTab(tab) call; newer ones do not. If that hook is
+        // absent, keep the inbox tray injection but skip the camera/panel bridging so the
+        // whole patch still applies instead of failing the entire APK build.
         val isCurrentTab = tabChanged.instructions.mapNotNull { instruction ->
             methodRef((instruction as? ReferenceInstruction)?.reference)?.takeIf {
                 instruction.opcode == Opcode.INVOKE_VIRTUAL && it.definingClass == tabControllerType &&
                     it.returnType == "Z" && it.parameterTypes.map { p -> p.toString() } == listOf(tabType)
             }
-        }.distinctBy { it.name }.singleOrNull() ?: throw PatchException("Tab change no longer checks the current tab")
+        }.distinctBy { it.name }.singleOrNull()
 
         val tabController = mutableClassDefBy(tabControllerType)
-        tabController.addBridge(
-            "feurstagramMessagesIsMainPage", listOf(tabControllerType), "Z", registers = 2,
-            """
-                invoke-static { }, $QUOICOUVIEW->messagesIsMainPage()Z
-                move-result v0
-                if-eqz v0, :no
-                sget-object v0, $tabType->${messagesTab.name}:$tabType
-                invoke-virtual { p0, v0 }, $tabControllerType->${isCurrentTab.name}($tabType)Z
-                move-result v0
-                :no
-                return v0
-            """,
-            AccessFlags.PUBLIC.value or AccessFlags.STATIC.value,
-        )
+        if (isCurrentTab != null) {
+            tabController.addBridge(
+                "feurstagramMessagesIsMainPage", listOf(tabControllerType), "Z", registers = 2,
+                """
+                    invoke-static { }, $MESSAGES_STORIES->messagesIsMainPage()Z
+                    move-result v0
+                    if-eqz v0, :no
+                    sget-object v0, $tabType->${messagesTab.name}:$tabType
+                    invoke-virtual { p0, v0 }, $tabControllerType->${isCurrentTab.name}($tabType)Z
+                    move-result v0
+                    :no
+                    return v0
+                """,
+                AccessFlags.PUBLIC.value or AccessFlags.STATIC.value,
+            )
+        }
 
         // The swipe navigation's check that a swipe from the main page may go on:
         // the controller's no-argument boolean its gesture check calls.
@@ -615,40 +619,42 @@ val quoicouviewPatch = bytecodePatch(
             it.name == swipeAllowedName && it.parameterTypes.isEmpty() && it.returnType == "Z"
         }
 
-        listOf(tabChanged, swipeAllowed).forEach { method ->
-            if (AccessFlags.STATIC.isSet(method.accessFlags)) throw PatchException("${method.name} is no longer an instance method")
-            val homeChecks = method.instructions.filter { instruction ->
-                val index = instruction.location.index
-                instruction.opcode == Opcode.INVOKE_VIRTUAL && index > 0 &&
-                    methodRef((instruction as ReferenceInstruction).reference)?.let {
-                        it.definingClass == tabControllerType && it.name == isCurrentTab.name
-                    } == true &&
-                    method.instructions[index - 1].let { load ->
-                        load.opcode == Opcode.SGET_OBJECT &&
-                            ((load as ReferenceInstruction).reference as FieldReference).let {
-                                it.definingClass == homeTab.definingClass && it.name == homeTab.name
-                            } &&
-                            (load as OneRegisterInstruction).registerA == (instruction as FiveRegisterInstruction).registerD
-                    }
-            }.map { method.instructions[it.location.index + 1] }.filter { it.opcode == Opcode.MOVE_RESULT }
-            if (homeChecks.isEmpty()) throw PatchException("${method.name} no longer checks for Home")
-            homeChecks.reversed().forEach { result ->
-                val register = (result as OneRegisterInstruction).registerA
-                method.addInstructionsWithLabels(
-                    result.location.index + 1,
-                    """
-                        if-nez v$register, :home
-                        invoke-static/range { p0 .. p0 }, $tabControllerType->feurstagramMessagesIsMainPage($tabControllerType)Z
-                        move-result v$register
-                    """,
-                    ExternalLabel("home", method.instructions[result.location.index + 1]),
-                )
+        if (isCurrentTab != null) {
+            listOf(tabChanged, swipeAllowed).forEach { method ->
+                if (AccessFlags.STATIC.isSet(method.accessFlags)) throw PatchException("${method.name} is no longer an instance method")
+                val homeChecks = method.instructions.filter { instruction ->
+                    val index = instruction.location.index
+                    instruction.opcode == Opcode.INVOKE_VIRTUAL && index > 0 &&
+                        methodRef((instruction as ReferenceInstruction).reference)?.let {
+                            it.definingClass == tabControllerType && it.name == isCurrentTab.name
+                        } == true &&
+                        method.instructions[index - 1].let { load ->
+                            load.opcode == Opcode.SGET_OBJECT &&
+                                ((load as ReferenceInstruction).reference as FieldReference).let {
+                                    it.definingClass == homeTab.definingClass && it.name == homeTab.name
+                                } &&
+                                (load as OneRegisterInstruction).registerA == (instruction as FiveRegisterInstruction).registerD
+                        }
+                }.map { method.instructions[it.location.index + 1] }.filter { it.opcode == Opcode.MOVE_RESULT }
+                if (homeChecks.isEmpty()) throw PatchException("${method.name} no longer checks for Home")
+                homeChecks.reversed().forEach { result ->
+                    val register = (result as OneRegisterInstruction).registerA
+                    method.addInstructionsWithLabels(
+                        result.location.index + 1,
+                        """
+                            if-nez v$register, :home
+                            invoke-static/range { p0 .. p0 }, $tabControllerType->feurstagramMessagesIsMainPage($tabControllerType)Z
+                            move-result v$register
+                        """,
+                        ExternalLabel("home", method.instructions[result.location.index + 1]),
+                    )
+                }
             }
         }
 
         // The swipe navigation only takes a swipe nothing under the finger can
         // scroll, and the tab pager can always scroll onto the hidden pages left of
-        // Messages: its answer goes through Quoicouview.canScrollHorizontally.
+        // Messages: its answer goes through MessagesStories.canScrollHorizontally.
         val intercept = classDefBy(SWIPE_CONTAINER).methods.singleOrNull { it.name == "onInterceptTouchEvent" }
             ?: throw PatchException("Swipe navigation has no onInterceptTouchEvent")
         val scrollCheck = intercept.implementation!!.instructions.mapNotNull { instruction ->
@@ -673,7 +679,7 @@ val quoicouviewPatch = bytecodePatch(
                 replaceInstruction(
                     call.location.index,
                     "invoke-static { v${registers.registerC}, v${registers.registerD} }, " +
-                        "$QUOICOUVIEW->canScrollHorizontally(Landroid/view/View;I)Z",
+                        "$MESSAGES_STORIES->canScrollHorizontally(Landroid/view/View;I)Z",
                 )
             }
         }
@@ -683,7 +689,7 @@ val quoicouviewPatch = bytecodePatch(
         // The inbox's search bar is drawn by composables that log themselves as
         // "search_row" and take the row's list model: each list model such a method
         // takes is a search bar's (Instagram has a few variants of it).
-        // Quoicouview.isSearchRow is replaced by a check for each of them (its stub
+        // MessagesStories.isSearchRow is replaced by a check for each of them (its stub
         // may have no register to spare). Found none: the stub stays, and the
         // stories row stays first, above the search bar.
         val searchRowParams = mutableSetOf<String>()
@@ -697,7 +703,7 @@ val quoicouviewPatch = bytecodePatch(
             }
         }
         val searchModels = searchRowParams.filter { isListModel(it, modelType) }.sorted()
-        if (searchModels.isNotEmpty()) mutableClassDefBy(QUOICOUVIEW).apply {
+        if (searchModels.isNotEmpty()) mutableClassDefBy(MESSAGES_STORIES).apply {
             val stub = methods.singleOrNull {
                 it.name == "isSearchRow" && it.params == listOf("Ljava/lang/Object;") && it.returnType == "Z"
             } ?: throw PatchException("Extension has no isSearchRow(Object) stub")

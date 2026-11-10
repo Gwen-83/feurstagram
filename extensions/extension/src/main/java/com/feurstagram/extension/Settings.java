@@ -36,6 +36,7 @@ import android.widget.Toast;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Feurstagram settings, shown as a full-screen page when the Home tab (or, with
@@ -110,9 +111,11 @@ public final class Settings {
      */
     public static void installHomeTabWatcher(ViewGroup tabBar) {
         if (tabBar == null) return;
+        Health.seen(Health.Hook.SETTINGS_ENTRY);
         tabBar.getViewTreeObserver().addOnGlobalLayoutListener(new HomeTabWatcher(tabBar));
         Hiders.installAll(tabBar);
         Context activity = getActivityContext(tabBar);
+        Health.noteInstagramVersion(activity);
         // The follow card comes first after an install or update; "What's new"
         // waits until it is dismissed.
         FollowPrompt.maybeShow(activity, () -> UpdateChecker.checkWhatsNew(activity));
@@ -611,32 +614,66 @@ public final class Settings {
 
     // --- The overview and its sections -----------------------------------------
 
-    /** Keys behind the "Blocked surfaces" page, in display order. */
-    private static final String[] SURFACE_KEYS = {
-            "block_feed", "block_explore", "block_reels", "block_friends_lane", "block_stories",
-            "block_instants", "block_notes", "block_suggested", "block_ads", "block_notifications",
+    /** The "Blocked surfaces" page, by where each surface lives. */
+    private static final String[][] SURFACE_GROUPS = {
+            {"Feed", "block_feed", "block_suggested_feed", "block_ads_feed"},
+            {"Stories", "block_stories", "block_suggested_stories"},
+            {"Reels and Explore", "block_reels", "block_friends_lane", "block_explore"},
+            {"Messages", "block_notes", "block_instants"},
+            {"Everywhere else", "block_suggested", "block_ads", "block_notifications"},
     };
 
+    private static int surfaceCount() {
+        int count = 0;
+        for (String[] group : SURFACE_GROUPS) count += group.length - 1;
+        return count;
+    }
+
     /**
-     * The overview: one connected group per system Feurstagram touches. Content
-     * is what Instagram shows, Layout is where things are and where the app
-     * opens, App is Feurstagram's own behaviour (network privacy, display,
-     * updates). Each row's summary is the section's current state.
+     * The overview: what is in force right now when something is (focus, the
+     * lock, compatibility problems), then one connected group per system
+     * Feurstagram touches. Each row's summary is the section's current state.
      */
     private static void buildOverview(Context context, LinearLayout column, Pages pages) {
+        LinearLayout status = addSection(context, column, "Status");
+        if (Focus.isActive()) {
+            addSectionRow(context, status, "clock", "Focus is on", Focus.untilLabel() + ", can't be stopped early",
+                    () -> openFocus(pages));
+        }
+        if (Config.isHardcoreMode()) {
+            addSectionRow(context, status, "lock", "Permanent lock is on", frozenSummary(),
+                    () -> showCard(context, "Permanent lock", hardcoreExplanation(), null,
+                            null, null, "Close", null));
+        }
+        List<Health.Check> checks = Health.checks(context);
+        int problems = Health.problemCount(checks);
+        if (problems > 0) {
+            addSectionRow(context, status, "info", "Compatibility",
+                    problems + (problems == 1 ? " thing needs" : " things need") + " attention on this Instagram",
+                    () -> openCompatibility(pages));
+        }
+        if (status.getChildCount() == 0) {
+            // Nothing to report: no empty label hanging over the groups.
+            column.removeView(status);
+            column.removeViewAt(column.getChildCount() - 1);
+        } else {
+            sealGroup(context, status);
+        }
+
         LinearLayout content = addSection(context, column, "Content");
         int hidden = 0;
-        for (String key : SURFACE_KEYS) {
-            if (isSurfaceHidden(key)) hidden++;
+        for (String[] group : SURFACE_GROUPS) {
+            for (int i = 1; i < group.length; i++) if (effective(group[i])) hidden++;
         }
         addSectionRow(context, content, "eye_off", "Blocked surfaces",
-                hidden + " of " + SURFACE_KEYS.length + " hidden",
+                hidden + " of " + surfaceCount() + " hidden",
                 () -> pages.open("Blocked surfaces", "Hide parts of Instagram.", Settings::buildSurfaces));
         addSectionRow(context, content, "home", "Home feed", feedSummary(),
                 () -> pages.open("Home feed", "How the home feed is put together.", Settings::buildFeed));
         addSectionRow(context, content, "direct", "Messages", messagesSummary(),
                 () -> pages.open("Messages", "What the Direct inbox shows besides your chats.",
                         Settings::buildMessages));
+        addSectionRow(context, content, "clock", "Focus", Focus.summary(), () -> openFocus(pages));
         sealGroup(context, content);
 
         LinearLayout layout = addSection(context, column, "Layout");
@@ -645,10 +682,7 @@ public final class Settings {
         addSectionRow(context, layout, "flag", "Landing page", landingLabel(Config.getLandingPage()),
                 () -> pages.open("Landing page", "Where Instagram opens on a cold start.",
                         Settings::buildLanding));
-        addSectionRow(context, layout, "sliders", "Presets", presetsSummary(),
-                () -> pages.open("Presets",
-                        "Apply a whole layout at once: a preset bar, or the assistant's suggestion.",
-                        (ctx, col) -> buildPresets(ctx, col, pages)));
+        addSectionRow(context, layout, "sliders", "Presets", presetsSummary(), () -> openPresets(pages));
         sealGroup(context, layout);
 
         LinearLayout app = addSection(context, column, "App");
@@ -658,11 +692,22 @@ public final class Settings {
         addSectionRow(context, app, "moon", "Display and popups", displaySummary(),
                 () -> pages.open("Display and popups", "How Instagram looks and talks to you.",
                         Settings::buildDisplay));
+        addSectionRow(context, app, "share", "Backup", "Export or import all settings",
+                () -> pages.open("Backup", "Move your settings to another phone, or keep a copy.",
+                        (ctx, col) -> buildBackup(ctx, col, pages)));
         addSectionRow(context, app, "download", "Updates",
                 "Version " + UpdateChecker.CURRENT_CUSTOM_VERSION_NAME + ", "
                         + (Config.isAutoUpdateEnabled() ? "automatic check on" : "automatic check off"),
                 () -> pages.open("Updates", "Keep Feurstagram current.", Settings::buildUpdates));
+        addSectionRow(context, app, "info", "Compatibility",
+                problems == 0 ? "No problem detected" : problems + " to check",
+                () -> openCompatibility(pages));
         sealGroup(context, app);
+    }
+
+    /** What the app applies for a toggle: focus first, then the configured value. */
+    private static boolean effective(String key) {
+        return Focus.forces(key) || Config.getConfigured(key);
     }
 
     private static String feedSummary() {
@@ -679,8 +724,9 @@ public final class Settings {
         String mode = Config.getDefaultMode();
         if (!"custom".equals(mode)) return defaultModeLabel(mode);
         String profile = detectInterfaceProfile();
-        return "custom".equals(profile) ? "Custom composition"
-                : Config.interfaceProfileTitle(profile) + " (assistant)";
+        if (!"custom".equals(profile)) return Config.interfaceProfileTitle(profile) + " (assistant)";
+        int saved = Presets.userPresets().size();
+        return saved == 0 ? "Custom composition" : "Custom composition, " + saved + " saved";
     }
 
     private static String privacySummary() {
@@ -688,45 +734,419 @@ public final class Settings {
         return Config.isPrivacyModeEnabled() ? "Privacy mode on" : "Standard blocking only";
     }
 
-    /** Whether a surface is hidden, with that key's own default. */
-    private static boolean isSurfaceHidden(String key) {
-        switch (key) {
-            case "block_feed": return Config.isFeedBlocked();
-            case "block_explore": return Config.isExploreBlocked();
-            case "block_reels": return Config.isReelsBlocked();
-            case "block_friends_lane": return Config.isFriendsLaneBlocked();
-            case "block_stories": return Config.isStoriesBlocked();
-            case "block_instants": return Config.isInstantsBlocked();
-            case "block_notes": return Config.isNotesBlocked();
-            case "block_suggested": return Config.isSuggestedBlocked();
-            case "block_ads": return Config.isAdsBlocked();
-            case "block_notifications": return Config.isNotificationsButtonBlocked();
-            default: return Config.getBlocked(key, false);
-        }
-    }
-
-    private static String surfaceLabel(String key) {
-        switch (key) {
-            case "block_feed": return "Home feed";
-            case "block_explore": return "Explore";
-            case "block_reels": return "Reels";
-            case "block_friends_lane": return "Friends in Reels";
-            case "block_stories": return "Stories";
-            case "block_instants": return "Instants";
-            case "block_notes": return "Notes";
-            case "block_suggested": return "Suggested accounts";
-            case "block_ads": return "Ads";
-            case "block_notifications": return "Notifications button";
-            default: return key;
-        }
-    }
-
     private static void buildSurfaces(Context context, LinearLayout column) {
-        LinearLayout surfaces = addGroup(context, column);
-        for (String key : SURFACE_KEYS) {
-            addRow(context, surfaces, surfaceLabel(key), key, isSurfaceHidden(key));
+        for (String[] group : SURFACE_GROUPS) {
+            LinearLayout rows = addSection(context, column, group[0]);
+            for (int i = 1; i < group.length; i++) {
+                addRow(context, rows, Registry.label(group[i]), group[i], effective(group[i]));
+            }
+            sealGroup(context, rows);
         }
-        sealGroup(context, surfaces);
+    }
+
+    // --- Focus ------------------------------------------------------------------
+
+    private static void openFocus(Pages pages) {
+        pages.open("Focus", "Hide more for a while. Once focus runs, it can't be stopped early.",
+                (ctx, col) -> buildFocus(ctx, col, pages));
+    }
+
+    private static String focusSurfacesLabel() {
+        StringBuilder out = new StringBuilder();
+        for (String key : Focus.profile()) {
+            if (out.length() > 0) out.append(", ");
+            out.append(Registry.label(key));
+        }
+        return out.toString();
+    }
+
+    private static void buildFocus(Context context, LinearLayout column, Pages pages) {
+        boolean active = Focus.isActive();
+
+        TextView state = new TextView(context);
+        body(state);
+        state.setText(active
+                ? "Focus is on " + Focus.untilLabel() + ". It hides: " + focusSurfacesLabel()
+                        + ". You can make it longer, not shorter."
+                : "Focus is off. While it runs it hides: " + focusSurfacesLabel()
+                        + ", on top of your own settings.");
+        state.setPadding(dp(context, 16), dp(context, 16), dp(context, 16), 0);
+        column.addView(state);
+
+        LinearLayout start = addSection(context, column, active ? "Extend the session" : "Start a session");
+        for (int minutes : Focus.SESSION_MINUTES) {
+            String label = minutes < 60 ? minutes + " minutes" : (minutes / 60) + (minutes == 60 ? " hour" : " hours");
+            LinearLayout row = makeRow(context, start, label, null);
+            row.setOnClickListener(v -> showCard(context,
+                    (active ? "Extend focus by " : "Focus for ") + label + "?",
+                    "Hidden until the session ends: " + focusSurfacesLabel() + ".\n\n"
+                            + "It can't be stopped or shortened once it starts. "
+                            + "Instagram restarts to apply it everywhere.",
+                    null, active ? "Extend" : "Start focus", () -> {
+                        Focus.startSession(minutes);
+                        Config.setNeedsRestart();
+                        pages.dialog.dismiss();
+                        onDone(context);
+                    }, "Cancel", null));
+        }
+        sealGroup(context, start);
+
+        LinearLayout schedule = addSection(context, column, "Schedule");
+        List<Focus.Window> windows = Focus.windows();
+        for (int i = 0; i < windows.size(); i++) {
+            final int index = i;
+            Focus.Window window = windows.get(i);
+            LinearLayout row = makeRow(context, schedule, window.describe(),
+                    active ? "Can't be removed while focus is on" : "Tap to remove");
+            if (active) {
+                row.setAlpha(0.6f);
+                row.setOnClickListener(v -> toast(context, "Focus is on: the schedule can't change until it ends."));
+            } else {
+                row.setOnClickListener(v -> showCard(context, "Remove this window?", window.describe(), null,
+                        "Remove", () -> {
+                            Focus.removeWindow(index);
+                            openFocus(pages);
+                        }, "Cancel", null));
+            }
+        }
+        if (windows.size() < Focus.MAX_WINDOWS) {
+            LinearLayout add = makeRow(context, schedule, "Add a window",
+                    active ? "Available once focus ends" : "Repeat focus every week, e.g. weekdays 09:00–18:00");
+            if (active) {
+                add.setAlpha(0.6f);
+                add.setOnClickListener(v -> toast(context, "Focus is on: the schedule can't change until it ends."));
+            } else {
+                add.setOnClickListener(v -> pickWindow(context, pages));
+            }
+        }
+        sealGroup(context, schedule);
+
+        LinearLayout hides = addSection(context, column, "What focus hides");
+        java.util.Set<String> profile = Focus.profile();
+        for (String key : Focus.SURFACES) {
+            LinearLayout row = makeRow(context, hides, Registry.label(key), null);
+            ExpressiveSwitch toggle = new ExpressiveSwitch(context);
+            toggle.setChecked(profile.contains(key));
+            toggle.setContentDescription(Registry.label(key));
+            row.addView(toggle);
+            if (active) {
+                toggle.setEnabled(false);
+                row.setAlpha(0.6f);
+                row.setOnClickListener(v -> toast(context, "Focus is on: what it hides can't change until it ends."));
+                continue;
+            }
+            toggle.setOnCheckedChangeListener((btn, checked) -> {
+                java.util.Set<String> next = Focus.profile();
+                if (checked) next.add(key); else next.remove(key);
+                if (!Focus.setProfile(next)) {
+                    btn.setChecked(!checked);
+                    toast(context, "Focus has to hide at least one thing.");
+                }
+            });
+            row.setOnClickListener(v -> toggle.toggle());
+        }
+        sealGroup(context, hides);
+    }
+
+    /** Days, then start, then end: three small steps, each one a native picker. */
+    private static void pickWindow(Context context, Pages pages) {
+        String[] labels = {"Every day", "Weekdays", "Weekend"};
+        int[] masks = {Focus.EVERY_DAY, Focus.WEEKDAYS, Focus.WEEKEND};
+        LinearLayout list = new LinearLayout(context);
+        list.setOrientation(LinearLayout.VERTICAL);
+        final Dialog[] card = new Dialog[1];
+        for (int i = 0; i < labels.length; i++) {
+            final int mask = masks[i];
+            LinearLayout row = makeRow(context, list, labels[i], null);
+            row.setOnClickListener(v -> {
+                if (card[0] != null) card[0].dismiss();
+                pickTime(context, "Focus starts at", 9 * 60, startMinute ->
+                        pickTime(context, "Focus ends at", 18 * 60, endMinute -> {
+                            if (!Focus.addWindow(new Focus.Window(mask, startMinute, endMinute))) {
+                                toast(context, "The schedule can't change right now.");
+                            }
+                            openFocus(pages);
+                        }));
+            });
+        }
+        sealGroup(context, list);
+        card[0] = showCard(context, "Which days?", null, list, null, null, "Cancel", null);
+    }
+
+    private interface MinutePicked {
+        void picked(int minute);
+    }
+
+    private static void pickTime(Context context, String title, int initial, MinutePicked then) {
+        try {
+            android.app.TimePickerDialog picker = new android.app.TimePickerDialog(context,
+                    android.R.style.Theme_DeviceDefault_Dialog_Alert,
+                    (view, hour, minute) -> then.picked(hour * 60 + minute),
+                    initial / 60, initial % 60, android.text.format.DateFormat.is24HourFormat(context));
+            picker.setTitle(title);
+            picker.show();
+        } catch (Throwable t) {
+            toast(context, "Time picker unavailable here");
+        }
+    }
+
+    // --- Presets ----------------------------------------------------------------
+
+    private static void openPresets(Pages pages) {
+        pages.open("Presets", "Apply a whole set of settings at once, or save your own.",
+                (ctx, col) -> buildPresets(ctx, col, pages));
+    }
+
+    /** Preview then apply a set of settings; the lock's refusals are reported. */
+    private static void previewAndApply(Context context, Pages pages, String name, Map<String, Object> values) {
+        List<String> changes = Presets.diff(values);
+        if (changes.isEmpty()) {
+            toast(context, name + " is already what you have.");
+            return;
+        }
+        StringBuilder text = new StringBuilder();
+        for (String change : changes) text.append("• ").append(change).append('\n');
+        text.append("\nInstagram restarts when you tap Done.");
+        showCard(context, "Apply " + name + "?", text.toString().trim(), null, "Apply", () -> {
+            Presets.Outcome outcome = Presets.apply(values);
+            if (!outcome.refusedByLock.isEmpty()) {
+                toast(context, outcome.refusedByLock.size() + " setting(s) kept hidden by the permanent lock: "
+                        + android.text.TextUtils.join(", ", outcome.refusedByLock));
+            } else {
+                toast(context, name + " applied. Tap Done to restart Instagram.");
+            }
+            openPresets(pages);
+        }, "Cancel", null);
+    }
+
+    private static void buildPresets(Context context, LinearLayout column, Pages pages) {
+        LinearLayout ready = addSection(context, column, "Ready-made");
+        for (Presets.Preset preset : Presets.builtIns()) {
+            LinearLayout row = makeRow(context, ready, preset.name, preset.summary);
+            row.setOnClickListener(v -> previewAndApply(context, pages, preset.name, preset.values));
+        }
+        sealGroup(context, ready);
+
+        LinearLayout mine = addSection(context, column, "My presets");
+        for (Presets.Preset preset : Presets.userPresets()) {
+            LinearLayout row = makeRow(context, mine, preset.name,
+                    Presets.diff(preset.values).isEmpty() ? "Current settings" : "Tap to apply or delete");
+            row.setOnClickListener(v -> {
+                // Delete sits apart from the card's actions: Back or a tap outside
+                // must only ever close the card.
+                Button delete = makeButton(context, "Delete this preset", 0, ON_SURFACE, false);
+                delete.setBackground(outlined(context, OUTLINE_VARIANT));
+                final Dialog[] card = new Dialog[1];
+                delete.setOnClickListener(d -> {
+                    if (card[0] != null) card[0].dismiss();
+                    showCard(context, "Delete " + preset.name + "?", "Your current settings don't change.",
+                            null, "Delete", () -> {
+                                Presets.deleteUserPreset(preset.name);
+                                openPresets(pages);
+                            }, "Cancel", null);
+                });
+                card[0] = showCard(context, preset.name, "Review what it changes before applying it.", delete,
+                        "Review", () -> previewAndApply(context, pages, preset.name, preset.values),
+                        "Close", null);
+            });
+        }
+        LinearLayout save = makeRow(context, mine, "Save current settings as a preset",
+                "Up to " + Presets.MAX_USER_PRESETS + "; a preset of the same name is replaced");
+        save.setOnClickListener(v -> askPresetName(context, pages));
+        sealGroup(context, mine);
+
+        LinearLayout mode = addSection(context, column, "Preset bars");
+        buildDefaultModeOptions(context, mode);
+        sealGroup(context, mode);
+
+        LinearLayout assistant = addSection(context, column, "Assistant");
+        addSectionRow(context, assistant, "sliders", "Interface assistant",
+                Config.interfaceProfileSummary(detectInterfaceProfile()),
+                () -> pages.open("Interface setup", "Answer a few questions and accept or refuse the suggested settings.",
+                        (ctx, col) -> buildInterfaceSetup(ctx, col, pages)));
+        sealGroup(context, assistant);
+    }
+
+    private static void askPresetName(Context context, Pages pages) {
+        android.widget.EditText name = textField(context, "Preset name", false);
+        showCard(context, "Save as a preset", "Saves every setting as it is now, pending changes included.",
+                name, "Save", () -> {
+                    if (Presets.saveUserPreset(name.getText().toString())) {
+                        toast(context, "Preset saved");
+                        openPresets(pages);
+                    } else {
+                        toast(context, name.getText().toString().trim().isEmpty()
+                                ? "Give the preset a name" : "Too many presets: delete one first");
+                    }
+                }, "Cancel", null);
+    }
+
+    // --- Backup -----------------------------------------------------------------
+
+    private static void buildBackup(Context context, LinearLayout column, Pages pages) {
+        LinearLayout export = addSection(context, column, "Export");
+        LinearLayout copy = makeRow(context, export, "Copy settings",
+                "All settings, focus schedule and saved presets, as text");
+        copy.setOnClickListener(v -> {
+            copyText(context, "Feurstagram settings", Presets.export());
+            toast(context, "Settings copied");
+        });
+        LinearLayout share = makeRow(context, export, "Share settings", "Send them to a note, a chat or a file");
+        share.setOnClickListener(v -> shareText(context, "Feurstagram settings", Presets.export()));
+        sealGroup(context, export);
+
+        addSectionLabel(context, column, "Import");
+        android.widget.EditText input = textField(context, "Paste an export here", true);
+        LinearLayout.LayoutParams inputLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        column.addView(input, inputLp);
+
+        Button paste = makeButton(context, "Paste from clipboard", SURFACE_CONTAINER_HIGH, ON_SURFACE, true);
+        paste.setOnClickListener(v -> {
+            String text = readClipboard(context);
+            if (text == null) {
+                toast(context, "The clipboard is empty");
+            } else {
+                input.setText(text);
+            }
+        });
+        column.addView(paste, stackedButtonParams(context, 12));
+
+        Button preview = makeButton(context, "Review and import", SURFACE_CONTAINER_HIGH, ON_SURFACE, true);
+        preview.setOnClickListener(v -> {
+            Presets.Import data;
+            try {
+                data = Presets.parseImport(input.getText().toString());
+            } catch (Presets.ImportException e) {
+                showCard(context, "Can't import", e.getMessage(), null, null, null, "Close", null);
+                return;
+            }
+            List<String> changes = Presets.diff(data.values);
+            StringBuilder text = new StringBuilder();
+            for (String change : changes) text.append("• ").append(change).append('\n');
+            if (changes.isEmpty()) text.append("Your settings already match this export.\n");
+            if (!data.focusWindows.isEmpty() || !data.focusProfile.isEmpty()) {
+                text.append("• Focus: what it hides and its schedule\n");
+            }
+            if (!data.presets.isEmpty()) text.append("• ").append(data.presets.size()).append(" saved preset(s)\n");
+            text.append("\nThe permanent lock and a running focus still apply.");
+            showCard(context, "Import these settings?", text.toString(), null, "Import", () -> {
+                Presets.Outcome outcome = Presets.applyImport(data);
+                Config.setNeedsRestart();
+                toast(context, outcome.refusedByLock.isEmpty()
+                        ? "Imported. Tap Done to restart Instagram."
+                        : "Imported, except: " + android.text.TextUtils.join(", ", outcome.refusedByLock));
+                pages.showOverview(true);
+            }, "Cancel", null);
+        });
+        column.addView(preview, stackedButtonParams(context, 12));
+    }
+
+    // --- Compatibility ----------------------------------------------------------
+
+    private static void openCompatibility(Pages pages) {
+        pages.open("Compatibility", "What works on this Instagram build, checked live.",
+                (ctx, col) -> buildCompatibility(ctx, col, pages));
+    }
+
+    private static void buildCompatibility(Context context, LinearLayout column, Pages pages) {
+        LinearLayout about = addSection(context, column, "This build");
+        String instagram = Health.instagramVersion(context);
+        makeRow(context, about, "Feurstagram " + UpdateChecker.CURRENT_CUSTOM_VERSION_NAME,
+                "Build " + BuildConfig.GIT_COMMIT + ", " + BuildConfig.COMMIT_DATE);
+        makeRow(context, about, "Instagram " + (instagram == null ? "unknown" : instagram),
+                Health.isTestedInstagram(instagram) ? "Tested with this release"
+                        : "Not tested with this release (tested: "
+                                + BuildConfig.TESTED_INSTAGRAM.replace(",", ", ") + ")");
+        sealGroup(context, about);
+
+        List<Health.Check> checks = Health.checks(context);
+        String[] titles = {"Problems", "Working", "Not used yet"};
+        for (int pass = 0; pass < 3; pass++) {
+            LinearLayout group = null;
+            for (Health.Check check : checks) {
+                boolean match = pass == 0 ? (check.level == Health.Level.WARNING || check.level == Health.Level.ERROR)
+                        : pass == 1 ? check.level == Health.Level.OK : check.level == Health.Level.INFO;
+                if (!match) continue;
+                if (group == null) group = addSection(context, column, titles[pass]);
+                makeRow(context, group, check.label, check.detail);
+            }
+            if (group != null) sealGroup(context, group);
+        }
+
+        Button copy = makeButton(context, "Copy report", SURFACE_CONTAINER_HIGH, ON_SURFACE, true);
+        copy.setOnClickListener(v -> {
+            copyText(context, "Feurstagram compatibility report", Health.report(context));
+            toast(context, "Report copied: paste it in an issue");
+        });
+        column.addView(copy, stackedButtonParams(context, 16));
+
+        Button refresh = makeButton(context, "Check again", SURFACE_CONTAINER_HIGH, ON_SURFACE, true);
+        refresh.setOnClickListener(v -> openCompatibility(pages));
+        column.addView(refresh, stackedButtonParams(context, 12));
+    }
+
+    // --- Small helpers for the pages above ---------------------------------------
+
+    static void toast(Context context, String text) {
+        Toast.makeText(context, text, Toast.LENGTH_LONG).show();
+    }
+
+    private static android.widget.EditText textField(Context context, String hint, boolean multiline) {
+        android.widget.EditText field = new android.widget.EditText(context);
+        field.setHint(hint);
+        field.setTextColor(ON_SURFACE);
+        field.setHintTextColor(ON_SURFACE_VARIANT);
+        field.setTextSize(TypedValue.COMPLEX_UNIT_SP, multiline ? 13f : 16f);
+        field.setBackground(roundedRect(SURFACE_CONTAINER_HIGH, 16f, context));
+        int pad = dp(context, 16);
+        field.setPadding(pad, pad, pad, pad);
+        if (multiline) {
+            field.setMinLines(4);
+            field.setMaxLines(8);
+            field.setGravity(Gravity.TOP | Gravity.START);
+            field.setTypeface(Typeface.MONOSPACE);
+        } else {
+            field.setSingleLine(true);
+        }
+        return field;
+    }
+
+    private static void copyText(Context context, String label, String text) {
+        try {
+            android.content.ClipboardManager clipboard =
+                    (android.content.ClipboardManager) context.getSystemService(Context.CLIPBOARD_SERVICE);
+            clipboard.setPrimaryClip(android.content.ClipData.newPlainText(label, text));
+        } catch (Throwable t) {
+            toast(context, "Clipboard unavailable");
+        }
+    }
+
+    private static String readClipboard(Context context) {
+        try {
+            android.content.ClipboardManager clipboard =
+                    (android.content.ClipboardManager) context.getSystemService(Context.CLIPBOARD_SERVICE);
+            android.content.ClipData clip = clipboard.getPrimaryClip();
+            if (clip == null || clip.getItemCount() == 0) return null;
+            CharSequence text = clip.getItemAt(0).coerceToText(context);
+            return text == null || text.length() == 0 ? null : text.toString();
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    private static void shareText(Context context, String subject, String text) {
+        try {
+            Intent send = new Intent(Intent.ACTION_SEND);
+            send.setType("text/plain");
+            send.putExtra(Intent.EXTRA_SUBJECT, subject);
+            send.putExtra(Intent.EXTRA_TEXT, text);
+            Intent chooser = Intent.createChooser(send, subject);
+            chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            context.startActivity(chooser);
+        } catch (Throwable t) {
+            toast(context, "Nothing can share text here");
+        }
     }
 
     private static void buildNav(Context context, LinearLayout column) {
@@ -769,8 +1189,9 @@ public final class Settings {
 
     private static void buildFeed(Context context, LinearLayout column) {
         LinearLayout feed = addGroup(context, column);
-        addRow(context, feed, surfaceLabel("block_feed"), "block_feed", Config.isFeedBlocked());
-        addRow(context, feed, "Following feed only", "limit_following_feed", Config.isFollowingFeedOnly());
+        for (String key : new String[]{"block_feed", "limit_following_feed", "block_suggested_feed", "block_ads_feed"}) {
+            addRow(context, feed, Registry.label(key), key, effective(key));
+        }
         sealGroup(context, feed);
     }
 
@@ -778,31 +1199,18 @@ public final class Settings {
     private static void buildMessages(Context context, LinearLayout column) {
         LinearLayout inbox = addGroup(context, column);
         addRow(context, inbox, "Stories in Messages", "show_stories_in_messages", Config.isStoriesInMessagesShown());
-        addRow(context, inbox, surfaceLabel("block_stories"), "block_stories", Config.isStoriesBlocked());
-        addRow(context, inbox, surfaceLabel("block_notes"), "block_notes", Config.isNotesBlocked());
-        addRow(context, inbox, surfaceLabel("block_instants"), "block_instants", Config.isInstantsBlocked());
+        for (String key : new String[]{"block_stories", "block_suggested_stories", "block_notes", "block_instants"}) {
+            addRow(context, inbox, Registry.label(key), key, effective(key));
+        }
         sealGroup(context, inbox);
-    }
-
-    /** Presets: the three bar presets, then the assistant that suggests one of its profiles. */
-    private static void buildPresets(Context context, LinearLayout column, Pages pages) {
-        LinearLayout mode = addSection(context, column, "Preset bars");
-        buildDefaultModeOptions(context, mode);
-        sealGroup(context, mode);
-
-        LinearLayout assistant = addSection(context, column, "Assistant");
-        addSectionRow(context, assistant, "sliders", "Interface assistant",
-                Config.interfaceProfileSummary(detectInterfaceProfile()),
-                () -> pages.open("Interface setup", "Answer a few questions and accept or refuse the suggested settings.",
-                        (ctx, col) -> buildInterfaceSetup(ctx, col, pages)));
-        sealGroup(context, assistant);
     }
 
     private static void buildPrivacy(Context context, LinearLayout column) {
         LinearLayout privacy = addGroup(context, column);
         addRow(context, privacy, "Privacy mode", "privacy_mode", Config.isPrivacyModeEnabled());
         addRow(context, privacy, "Very strict privacy", "strict_privacy_mode", Config.isStrictPrivacyModeEnabled());
-        addRow(context, privacy, surfaceLabel("block_ads"), "block_ads", Config.isAdsBlocked());
+        addRow(context, privacy, Registry.label("block_ads"), "block_ads", effective("block_ads"));
+        addRow(context, privacy, Registry.label("block_ads_feed"), "block_ads_feed", effective("block_ads_feed"));
         sealGroup(context, privacy);
     }
 
@@ -1408,26 +1816,143 @@ public final class Settings {
                 () -> CacheCleaner.clearAndRestart(context));
     }
 
+    /** What the lock freezes, by label. */
+    private static List<String> frozenLabels() {
+        List<String> out = new ArrayList<>();
+        for (Registry.Toggle toggle : Registry.TOGGLES) {
+            if (Config.isLockable(toggle.key) && Config.hidesSurface(toggle.key, Config.getConfigured(toggle.key))) {
+                out.add(toggle.label);
+            }
+        }
+        return out;
+    }
+
+    private static String frozenSummary() {
+        int count = frozenLabels().size();
+        return count + (count == 1 ? " setting frozen" : " settings frozen") + ", tap for details";
+    }
+
+    private static String hardcoreExplanation() {
+        StringBuilder text = new StringBuilder("These stay hidden on this installation:\n");
+        for (String label : frozenLabels()) text.append("• ").append(label).append('\n');
+        text.append("\nYou can still hide more; anything hidden is frozen from the next time these "
+                + "settings open. Only reinstalling Feurstagram (which also signs you out) undoes it.");
+        return text.toString();
+    }
+
     private static void confirmHardcore(Context context) {
         if (context == null) return;
+        // The lock button wrote the page's drafts: they need a restart either way.
+        Runnable restartIfNeeded = () -> {
+            if (Config.isRestartPending()) CacheCleaner.clearAndRestart(context);
+        };
         if (Config.isHardcoreMode()) {
             Toast.makeText(context, "Permanent lock is already enabled", Toast.LENGTH_LONG).show();
+            restartIfNeeded.run();
             return;
         }
-        showConfirm(context, "Enable permanent lock?",
-                "This is permanent for this installation. You will no longer be able to "
-                        + "re-enable Home feed, Explore, Reels or Stories, or turn off Following feed "
-                        + "only, without reinstalling the app.",
-                "Enable lock", ERROR, ON_ERROR,
-                () -> {
-                    Config.enableHardcoreMode();
-                    Toast.makeText(context,
-                            "Permanent lock enabled. Reinstall the app to unlock content.",
-                            Toast.LENGTH_LONG).show();
-                });
+        List<String> frozen = frozenLabels();
+        StringBuilder text = new StringBuilder();
+        if (frozen.isEmpty()) {
+            text.append("Nothing is hidden right now, so nothing is frozen yet.\n");
+        } else {
+            text.append("This freezes, for good on this installation:\n");
+            for (String label : frozen) text.append("• ").append(label).append('\n');
+        }
+        text.append("\nYou will still be able to hide more, and what you hide is frozen too. "
+                + "Showing any of it again needs a reinstall, which also signs you out of Instagram.");
+        showCard(context, "Enable permanent lock?", text.toString(), null, "Enable lock", () -> {
+            Config.enableHardcoreMode();
+            Toast.makeText(context, "Permanent lock enabled.", Toast.LENGTH_LONG).show();
+            restartIfNeeded.run();
+        }, "Cancel", restartIfNeeded);
     }
 
     // --- Confirmation cards ---------------------------------------------------
+
+    /**
+     * A centred card: title, optional body text, optional extra view (a text
+     * field, a list), and up to two actions. {@code onCancel} runs for the
+     * second action and for Back or a tap outside; {@code confirmText} null
+     * leaves a single closing action.
+     *
+     * @return the dialog, already shown, or null if it could not be
+     */
+    static Dialog showCard(Context context, String titleText, String bodyText, View extra,
+                           String confirmText, Runnable onConfirm, String cancelText, Runnable onCancel) {
+        try {
+            Dialog dialog = new Dialog(context);
+            dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+
+            FrameLayout frame = cardFrame(context);
+            LinearLayout card = addCard(context, frame);
+
+            TextView title = new TextView(context);
+            title.setText(titleText);
+            titleLarge(title);
+            card.addView(title);
+
+            ScrollView bodyScroll = new ScrollView(context);
+            bodyScroll.setVerticalScrollBarEnabled(false);
+            LinearLayout inner = new LinearLayout(context);
+            inner.setOrientation(LinearLayout.VERTICAL);
+            if (bodyText != null) {
+                TextView body = new TextView(context);
+                body.setText(bodyText);
+                body(body);
+                body.setPadding(0, dp(context, 10), 0, 0);
+                inner.addView(body);
+            }
+            if (extra != null) {
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                lp.setMargins(0, dp(context, 16), 0, 0);
+                inner.addView(extra, lp);
+            }
+            bodyScroll.addView(inner);
+            card.addView(bodyScroll, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            boundToFrame(frame, card, bodyScroll);
+
+            LinearLayout buttons = new LinearLayout(context);
+            buttons.setOrientation(LinearLayout.HORIZONTAL);
+            LinearLayout.LayoutParams buttonsLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            buttonsLp.setMargins(0, dp(context, 24), 0, 0);
+            card.addView(buttons, buttonsLp);
+
+            if (onCancel != null) dialog.setOnCancelListener(d -> onCancel.run());
+            Button cancel = makeButton(context, cancelText == null ? "Cancel" : cancelText, 0, ON_SURFACE, false);
+            cancel.setBackground(outlined(context, OUTLINE_VARIANT));
+            cancel.setOnClickListener(v -> dialog.cancel());
+            buttons.addView(cancel, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+            if (confirmText != null) {
+                View spacer = new View(context);
+                buttons.addView(spacer, new LinearLayout.LayoutParams(dp(context, 8), 1));
+                Button confirm = makeButton(context, confirmText, PRIMARY, ON_PRIMARY, true);
+                confirm.setOnClickListener(v -> {
+                    dialog.dismiss();
+                    if (onConfirm != null) onConfirm.run();
+                });
+                buttons.addView(confirm, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            }
+
+            dialog.setContentView(frame);
+            dialog.setCanceledOnTouchOutside(true);
+            styleWindow(dialog, 0, 0.6f);
+            if (extra instanceof android.widget.EditText && dialog.getWindow() != null) {
+                dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE
+                        | WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+                extra.requestFocus();
+            }
+            dialog.show();
+            return dialog;
+        } catch (Throwable t) {
+            Toast.makeText(context, "Unable to open this card", Toast.LENGTH_LONG).show();
+            return null;
+        }
+    }
 
     /**
      * A centred card with a title, a body and two actions. Shared by the restart
@@ -1655,7 +2180,9 @@ public final class Settings {
      */
     private static void addRow(Context context, LinearLayout parent, String label, String key,
                                boolean value, Runnable onChanged) {
-        LinearLayout row = makeRow(context, parent, label, supportText(key));
+        // Locked rows say why, instead of silently refusing the tap.
+        final String lockReason = Config.lockReason(key);
+        LinearLayout row = makeRow(context, parent, label, lockReason != null ? lockReason : supportText(key));
 
         ExpressiveSwitch toggle = new ExpressiveSwitch(context);
         toggle.setChecked(value);
@@ -1682,12 +2209,12 @@ public final class Settings {
             if (toggle.isEnabled()) toggle.toggle();
         });
 
-        // Freeze rows whose surface is already hidden under the permanent lock.
-        if (Config.isLockable(key) && Config.isHardcoreMode() && Config.hidesSurface(key, value)) {
+        // Frozen by the permanent lock, or hidden by a running focus: the switch
+        // is off limits, the row stays readable and says why when tapped.
+        if (lockReason != null) {
             toggle.setEnabled(false);
-            row.setEnabled(false);
-            row.setClickable(false);
-            row.setAlpha(0.38f);
+            row.setAlpha(0.6f);
+            row.setOnClickListener(v -> toast(context, lockReason));
         }
     }
 
@@ -1696,7 +2223,11 @@ public final class Settings {
         if (key.equals("beta_updates")) return "Allow beta and preview builds to appear in the updater.";
         if (key.equals("privacy_mode")) return "Block analytics, telemetry and tracking endpoints beyond the normal content filter.";
         if (key.equals("strict_privacy_mode")) return "Apply the stricter privacy filter for telemetry, attribution and tracking domains.";
-        if (key.equals("block_ads")) return "Block sponsored ads across Instagram.";
+        if (key.equals("block_ads")) return "Ad requests of stories, Reels, profiles, Explore and Direct.";
+        if (key.equals("block_ads_feed")) return "Sponsored posts and ad units inside the home feed.";
+        if (key.equals("block_suggested")) return "\"Suggested for you\" accounts on profiles, search and Direct.";
+        if (key.equals("block_suggested_feed")) return "Suggested posts, Reels and accounts mixed into the home feed.";
+        if (key.equals("block_suggested_stories")) return "Accounts you don't follow mixed into the story tray.";
         if (key.equals("limit_following_feed")) return "Show only accounts you follow (needs the home feed unblocked).";
         if (key.equals("block_feed")) return "Hide the home feed entirely; the toggle below then has no effect.";
         if (key.equals("hide_toasts")) return "Hide every Instagram popup, including “couldn’t refresh feed”.";

@@ -88,8 +88,8 @@ public final class UpdateChecker implements Runnable {
      * other way kept offering itself (issue: "Update available" to the version
      * already running).
      */
-    static final int CURRENT_CUSTOM_VERSION_CODE = 13;
-    static final String CURRENT_CUSTOM_VERSION_NAME = "1.1.11";
+    static final int CURRENT_CUSTOM_VERSION_CODE = 14;
+    static final String CURRENT_CUSTOM_VERSION_NAME = "1.2.0-beta.1";
 
     /**
      * What this release changed, as shown by "What's new" after the update and by
@@ -99,32 +99,35 @@ public final class UpdateChecker implements Runnable {
      * "Update available" page.
      */
     static final String CURRENT_CUSTOM_RELEASE_NOTES =
-            "# Feurstagram 1.1.11\n"
+            "# Feurstagram 1.2.0-beta.1 (early access)\n"
             + "\n"
-            + "## Stories dans Messages\n"
-            + "- Le plateau de stories réapparaît en haut de la boîte de réception quand l’option est activée (Display and popups › Stories in Messages).\n"
-            + "- L’option est désormais désactivée par défaut : elle force la disposition à onglets d’Instagram et charge la page Home même si l’app s’ouvre sur Messages.\n"
-            + "- La caméra story est accessible depuis Messages, par le (+) du plateau ou un balayage vers la droite.\n"
+            + "Version de test, proposée uniquement aux personnes qui ont activé « Early-access beta builds ». Si quelque chose ne va pas : Settings › Compatibility › Copy report, et envoie le rapport.\n"
             + "\n"
-            + "## Paramètres\n"
-            + "- Les réglages sont regroupés par système : Content (surfaces, fil, Messages), Layout (barre, page d’ouverture, presets et assistant), App (confidentialité, affichage, mises à jour).\n"
-            + "- Retour annule les réglages non validés sans redémarrer l’app pour rien.\n"
-            + "- Un preset choisi après un interrupteur n’est plus écrasé à la validation.\n"
-            + "- Les interrupteurs validés respectent le verrou permanent.\n"
-            + "- La détection du profil d’interface (Minimal, Compact, Familier, Personnalisé) correspond à ce que chaque profil applique.\n"
-            + "- Le questionnaire Interface setup fonctionne de bout en bout : « Next question » se débloque dès qu’une réponse est choisie, « Previous question » revient en arrière.\n"
-            + "- Nouveau bouton « What’s new in this version » dans la page Updates pour relire ces nouveautés.\n"
+            + "## Focus\n"
+            + "- Nouvelle section Focus : une session de 15 minutes à 2 heures masque Home feed, Explore, Reels, suggestions, pubs et le bouton de notifications par-dessus tes réglages.\n"
+            + "- Une session ne peut être ni arrêtée ni raccourcie, seulement prolongée.\n"
+            + "- Planning hebdomadaire : jusqu’à 3 créneaux (tous les jours, semaine ou week-end, avec heures de début et de fin, y compris de nuit).\n"
+            + "- Tu choisis ce que le focus masque ; ce choix et le planning sont figés pendant qu’il tourne.\n"
             + "\n"
-            + "## Mises à jour\n"
-            + "- Depuis « Details » d’une mise à jour disponible, la dernière page propose directement « Update ».\n"
-            + "- Avec « Early-access beta builds » activé, la vérification de mise à jour échouait en silence tant qu’aucun manifeste bêta n’était en ligne ; elle retombe désormais sur la version stable.\n"
-            + "- L’app ne se propose plus elle-même en mise à jour après une installation.\n"
-            + "- Téléchargement uniquement en HTTPS, avec vérification SHA-256 quand l’éditeur la fournit.\n"
-            + "- L’écran « What’s new » s’affiche à chaque nouvelle version Feurstagram, plus seulement quand Instagram change.\n"
+            + "## Presets et sauvegarde\n"
+            + "- Quatre presets prêts à l’emploi : Messages et Stories seulement, Social sain, Fil propre, Confidentialité d’abord.\n"
+            + "- Jusqu’à 8 presets personnels : enregistre tes réglages actuels sous un nom et réapplique-les plus tard.\n"
+            + "- Avant chaque application, la liste exacte des changements s’affiche.\n"
+            + "- Backup : copie ou partage de tous tes réglages, et import avec aperçu (par exemple vers un autre téléphone).\n"
             + "\n"
-            + "## Confidentialité\n"
-            + "- Les chemins d’analytics /logging/ et /api/v1/stats/ sont de nouveau bloqués en permanence.\n"
-            + "- Le mode confidentialité ne bloque plus les chemins trop larges (/data/, /session/) qui pouvaient casser des fonctions.";
+            + "## Blocages plus fins\n"
+            + "- Les suggestions du fil, les comptes suggérés dans le plateau de stories et les publicités du fil se règlent séparément.\n"
+            + "- Blocked surfaces est rangé par endroit : Feed, Stories, Reels et Explore, Messages, ailleurs.\n"
+            + "\n"
+            + "## Verrou permanent\n"
+            + "- Chaque réglage verrouillé dit pourquoi : verrou permanent ou focus en cours, avec l’heure de fin.\n"
+            + "- La confirmation du verrou liste exactement ce qui sera figé.\n"
+            + "- Correction : activer le verrou avec des changements en attente redémarre maintenant l’app pour les appliquer.\n"
+            + "\n"
+            + "## Compatibilité\n"
+            + "- Nouvelle page Compatibility : version d’Instagram, fonctions actives, éléments disparus de l’interface, avec un rapport à copier.\n"
+            + "- Un message prévient une fois quand Instagram passe à une version non testée.\n"
+            + "- Une partie de l’interface qu’Instagram aurait modifiée est désactivée proprement au lieu de faire planter l’app.";
 
     /** Action prefix for the per-session PackageInstaller status callback. */
     private static final String INSTALL_ACTION = "com.feurstagram.extension.INSTALL_STATUS";

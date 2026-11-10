@@ -19,6 +19,7 @@ public final class LimitFeed {
     private static final String PAGINATION_KEY = "pagination_source";
 
     public static Map<String, String> setFollowingHeader(Map<String, String> headers) {
+        Health.seen(Health.Hook.FOLLOWING_FEED);
         if (headers == null) return null;
         if (!Config.isFollowingFeedOnly()) return headers;
 

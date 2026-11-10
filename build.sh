@@ -10,6 +10,11 @@
 #   --install   install the result on the connected ADB device
 #   --debug     enable the Debug bridge patch: the settings become drivable over
 #               ADB broadcasts (see extensions/.../DebugBridge.java). Never ship it.
+#   --merge-only  only merge a split bundle into one APK, print its path, and stop
+#               (used by scripts/release-check.sh to inspect the input).
+#
+# FEURSTAGRAM_OUT and FEURSTAGRAM_REPORT override where the APK and the patch
+# report are written (default ./feurstagram.apk and build/patch-report.json).
 #
 # Split bundles: an APKMirror .apkm (or .xapk/.apks) is a zip of base.apk plus
 # split APKs. The Morphe CLI patches one APK, so those are merged into a single
@@ -31,7 +36,7 @@ set -euo pipefail
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # The CLI jar was renamed morphe-cli-* -> morphe-desktop-* upstream at 1.11; accept both.
 CLI="$(ls -t "$DIR"/tools/morphe-cli-*.jar "$DIR"/tools/morphe-desktop-*.jar 2>/dev/null | head -1 || true)"
-OUT="$DIR/feurstagram.apk"
+OUT="${FEURSTAGRAM_OUT:-$DIR/feurstagram.apk}"
 
 # Morphe's Android Gradle plugin targets JDK 17-21; pin to 21 so the build does
 # not pick up a newer system JDK.
@@ -76,11 +81,13 @@ APK=""
 CLONE=0
 INSTALL=0
 DEBUG=0
+MERGE_ONLY=0
 for arg in "$@"; do
     case "$arg" in
         --clone) CLONE=1 ;;
         --install) INSTALL=1 ;;
         --debug) DEBUG=1 ;;
+        --merge-only) MERGE_ONLY=1 ;;
         *) APK="$arg" ;;
     esac
 done
@@ -89,7 +96,7 @@ if [ -z "$APK" ] || [ ! -f "$APK" ]; then
     echo "usage: ./build.sh <instagram.apk|.apkm|.xapk|.apks> [--clone] [--install] [--debug]" >&2
     exit 1
 fi
-if [ -z "$CLI" ]; then
+if [ -z "$CLI" ] && [ "$MERGE_ONLY" -eq 0 ]; then
     echo "Error: Morphe CLI not found under tools/ (morphe-cli-*.jar / morphe-desktop-*.jar)." >&2
     exit 1
 fi
@@ -124,6 +131,11 @@ case "$APK" in
         ;;
 esac
 
+if [ "$MERGE_ONLY" -eq 1 ]; then
+    echo "$APK"
+    exit 0
+fi
+
 echo "==> [1/3] Building patch bundle (.mpp)"
 "$DIR/gradlew" -p "$DIR" :patches:build
 MPP="$(ls -t "$DIR"/patches/build/libs/patches-*[0-9].mpp 2>/dev/null | grep -v -- '-sources\|-javadoc' | head -1 || true)"
@@ -136,8 +148,8 @@ echo "    bundle: $MPP"
 echo "==> [2/3] Applying to $(basename "$APK")"
 # Scratch files are purged by default in the CLI; -r writes a JSON report of each
 # patch step so a fingerprint that stopped matching is visible instead of silent.
-REPORT="$DIR/build/patch-report.json"
-mkdir -p "$DIR/build"
+REPORT="${FEURSTAGRAM_REPORT:-$DIR/build/patch-report.json}"
+mkdir -p "$(dirname "$REPORT")" "$(dirname "$OUT")"
 ARGS=(-jar "$CLI" patch -p "$MPP" -f -r "$REPORT" -o "$OUT")
 [ "$CLONE" -eq 1 ] && ARGS+=(-e "Clone")
 [ "$DEBUG" -eq 1 ] && ARGS+=(-e "Debug bridge")

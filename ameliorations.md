@@ -370,6 +370,23 @@ Un preset qui :
 - blocages plus fins et contextuels
 - meilleure UX de hardcore mode
 
+### Statut P0 et P1 (2026-11-10)
+
+| Point | Mise en place |
+|---|---|
+| Tests de non-régression et smoke tests | 57 tests unitaires sur une config simulée (`FakePrefs`), CI GitHub Actions, `scripts/release-check.sh` qui patche l’APK de référence et vérifie chaque patch |
+| Stabilité sur les mises à jour Instagram | Vérification des identifiants de vues d’un nouvel APK, `compatibility.json` intégré à l’app, alerte unique sur une version non testée |
+| Changements de structure UI | Table centrale `Ids.java`, page Compatibility avec rapport, hiders protégés et désactivés après erreurs répétées |
+| Hashes et artefacts traçables | Commit git dans l’APK, `release-manifest.json` et `.sha256` générés |
+| Documentation de compatibilité | `docs/COMPATIBILITY.md` |
+| Presets personnalisés | 4 presets prêts à l’emploi, 8 presets personnels, aperçu des changements |
+| Export / import | Page Backup : copie, partage, import avec aperçu |
+| Focus / scheduler | Sessions et créneaux hebdomadaires non annulables |
+| Blocages plus fins | Suggestions et publicités du fil et du plateau de stories séparées |
+| UX du mode hardcore | Raisons affichées, liste de ce qui est figé, bandeau d’état, redémarrage corrigé |
+
+Non couvert : les tests instrumentés sur appareil (« golden scenario » qui installe l’APK et pilote l’interface) ; ils demandent un émulateur dans la CI.
+
 ## P2 — très bonnes idées de différenciation
 
 - analytics / privacy dashboard

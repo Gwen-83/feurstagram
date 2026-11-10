@@ -56,17 +56,80 @@ public final class Config {
         }
     }
 
-    private static SharedPreferences prefs() {
+    /** Replaces the real store in JVM unit tests, which have no Android context. */
+    static SharedPreferences sPrefsOverride;
+
+    static SharedPreferences prefs() {
+        if (sPrefsOverride != null) return sPrefsOverride;
         Context context = getAppContext();
         return context == null ? null : context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
     }
 
+    /**
+     * The effective value of a toggle: what the app applies right now. A running
+     * focus session or window hides its surfaces whatever the toggle says.
+     */
     public static boolean getBlocked(String key, boolean defaultValue) {
+        if (key == null) return defaultValue;
+        if (Focus.forces(key)) return true;
+        return getConfigured(key, defaultValue);
+    }
+
+    /** The value the user configured (draft, else stored, else default), ignoring focus. */
+    static boolean getConfigured(String key, boolean defaultValue) {
         if (key == null) return defaultValue;
         Boolean pending = sPendingChanges.get(key);
         if (pending != null) return pending;
         SharedPreferences prefs = prefs();
         return prefs == null ? defaultValue : prefs.getBoolean(key, defaultValue);
+    }
+
+    /**
+     * {@link #getConfigured(String, boolean)} with the registry's default; a finer
+     * toggle that was never set follows its parent.
+     */
+    static boolean getConfigured(String key) {
+        Registry.Toggle toggle = Registry.find(key);
+        if (toggle == null) return getConfigured(key, false);
+        boolean fallback = toggle.parent != null ? getConfigured(toggle.parent) : toggle.defaultValue;
+        return getConfigured(key, fallback);
+    }
+
+    /** Whether the key has a stored value (not just a default). */
+    static boolean isStored(String key) {
+        SharedPreferences prefs = prefs();
+        return prefs != null && key != null && prefs.contains(key);
+    }
+
+    /** Many writes as one: the preset bookkeeping runs once, at the end. */
+    static void beginBulkWrite() {
+        sApplyingDefaultMode = true;
+    }
+
+    static void endBulkWrite() {
+        sApplyingDefaultMode = false;
+        persistDefaultMode("custom");
+        for (String mode : new String[]{"mode1", "mode2", "mode3"}) {
+            if (matchesPreset(mode)) {
+                persistDefaultMode(mode);
+                break;
+            }
+        }
+    }
+
+    /**
+     * Why a toggle cannot be changed right now, as the settings page says it, or
+     * null when it can. Only revealing a surface is ever refused.
+     */
+    static String lockReason(String key) {
+        if (key == null) return null;
+        if (Focus.forces(key)) {
+            return "Hidden by focus " + Focus.untilLabel() + ". Focus can't be stopped early.";
+        }
+        if (isHardcoreMode() && isLockable(key) && wasHiddenAtBaseline(key)) {
+            return "Frozen by the permanent lock. Only reinstalling Feurstagram unlocks it.";
+        }
+        return null;
     }
 
     /** Stage a toggle without writing it. */
@@ -222,6 +285,18 @@ public final class Config {
      */
     public static boolean isFriendsLaneBlocked() { return getBlocked("block_friends_lane", true); }
     public static boolean isStoriesBlocked()   { return getBlocked("block_stories", false); }
+    /** Suggested posts and units injected in the home feed; follows Suggested accounts until set. */
+    public static boolean isSuggestedInFeedBlocked() {
+        return getBlocked("block_suggested_feed", getConfigured("block_suggested"));
+    }
+    /** Suggested accounts mixed into the story tray; follows Suggested accounts until set. */
+    public static boolean isSuggestedStoriesBlocked() {
+        return getBlocked("block_suggested_stories", getConfigured("block_suggested"));
+    }
+    /** Sponsored posts and ad units of the home feed; follows Ads until set. */
+    public static boolean isAdsInFeedBlocked() {
+        return getBlocked("block_ads_feed", getConfigured("block_ads"));
+    }
     /**
      * Whether the stories tray is shown at the top of the Messages inbox. Off by
      * default: it is opt-in, as it also forces the navigation layout the tray
@@ -339,19 +414,11 @@ public final class Config {
 
     /** Snapshot every lockable toggle's current value for the permanent lock. */
     public static void captureBaseline() {
+        // What the user configured, not what focus forces: focus ends on its own,
+        // and must not leave surfaces frozen by the lock behind it.
         HashMap<String, Boolean> baseline = new HashMap<>();
-        baseline.put("block_feed", isFeedBlocked());
-        baseline.put("block_explore", isExploreBlocked());
-        baseline.put("block_reels", isReelsBlocked());
-        baseline.put("block_friends_lane", isFriendsLaneBlocked());
-        baseline.put("block_stories", isStoriesBlocked());
-        baseline.put("block_instants", isInstantsBlocked());
-        baseline.put("block_notes", isNotesBlocked());
-        baseline.put("block_suggested", isSuggestedBlocked());
-        baseline.put("block_ads", isAdsBlocked());
-        baseline.put("limit_following_feed", isFollowingFeedOnly());
-        for (String key : NAV_KEYS) {
-            baseline.put(key, getBlocked(key, navDefault(key)));
+        for (Registry.Toggle toggle : Registry.TOGGLES) {
+            if (isLockable(toggle.key)) baseline.put(toggle.key, getConfigured(toggle.key));
         }
         sBaseline = baseline;
     }
@@ -363,7 +430,8 @@ public final class Config {
      */
     public static boolean wasHiddenAtBaseline(String key) {
         Boolean captured = sBaseline == null ? null : sBaseline.get(key);
-        boolean value = captured != null ? captured : getBlocked(key, lockableDefault(key));
+        boolean value = captured != null ? captured
+                : Registry.find(key) != null ? getConfigured(key) : getConfigured(key, lockableDefault(key));
         return hidesSurface(key, value);
     }
 
@@ -383,6 +451,13 @@ public final class Config {
      * The surface the app should jump to on cold start: one of "home" (default),
      * "search", "direct", "profile".
      */
+    /** The landing page as chosen, even if its tab is hidden right now. */
+    static String getStoredLandingPage() {
+        SharedPreferences prefs = prefs();
+        String stored = prefs == null ? "home" : prefs.getString("landing_page", "home");
+        return navKeyForLanding(stored) == null ? "home" : stored;
+    }
+
     public static String getLandingPage() {
         SharedPreferences prefs = prefs();
         String stored = prefs == null ? "home" : prefs.getString("landing_page", "home");
@@ -440,7 +515,10 @@ public final class Config {
                 setBlocked("block_instants", true);
                 setBlocked("block_notes", true);
                 setBlocked("block_suggested", true);
+                setBlocked("block_suggested_feed", true);
+                setBlocked("block_suggested_stories", true);
                 setBlocked("block_ads", true);
+                setBlocked("block_ads_feed", true);
                 setBlocked("nav_show_home", false);
                 setBlocked("nav_show_search", true);
                 setBlocked("nav_show_reels", false);
@@ -459,7 +537,10 @@ public final class Config {
                 setBlocked("block_instants", true);
                 setBlocked("block_notes", true);
                 setBlocked("block_suggested", true);
+                setBlocked("block_suggested_feed", true);
+                setBlocked("block_suggested_stories", true);
                 setBlocked("block_ads", true);
+                setBlocked("block_ads_feed", true);
                 setBlocked("nav_show_home", false);
                 setBlocked("nav_show_search", false);
                 setBlocked("nav_show_reels", false);
@@ -478,7 +559,10 @@ public final class Config {
                 setBlocked("block_instants", true);
                 setBlocked("block_notes", true);
                 setBlocked("block_suggested", true);
+                setBlocked("block_suggested_feed", true);
+                setBlocked("block_suggested_stories", true);
                 setBlocked("block_ads", true);
+                setBlocked("block_ads_feed", true);
                 setBlocked("nav_show_home", true);
                 setBlocked("nav_show_search", true);
                 setBlocked("nav_show_reels", false);
@@ -502,7 +586,10 @@ public final class Config {
                 setBlocked("block_reels", true);
                 setBlocked("block_friends_lane", true);
                 setBlocked("block_suggested", true);
+                setBlocked("block_suggested_feed", true);
+                setBlocked("block_suggested_stories", true);
                 setBlocked("block_ads", true);
+                setBlocked("block_ads_feed", true);
                 setBlocked("nav_show_home", false);
                 setBlocked("nav_show_search", true);
                 setBlocked("nav_show_reels", false);
@@ -518,7 +605,10 @@ public final class Config {
                 setBlocked("block_reels", true);
                 setBlocked("block_friends_lane", true);
                 setBlocked("block_suggested", true);
+                setBlocked("block_suggested_feed", true);
+                setBlocked("block_suggested_stories", true);
                 setBlocked("block_ads", true);
+                setBlocked("block_ads_feed", true);
                 setBlocked("nav_show_home", false);
                 setBlocked("nav_show_search", false);
                 setBlocked("nav_show_reels", false);
@@ -533,7 +623,10 @@ public final class Config {
             setBlocked("block_reels", true);
             setBlocked("block_friends_lane", true);
             setBlocked("block_suggested", true);
+            setBlocked("block_suggested_feed", true);
+            setBlocked("block_suggested_stories", true);
             setBlocked("block_ads", true);
+            setBlocked("block_ads_feed", true);
             setBlocked("nav_show_home", true);
             setBlocked("nav_show_search", true);
             setBlocked("nav_show_reels", false);
@@ -614,6 +707,18 @@ public final class Config {
         SharedPreferences prefs = prefs();
         if (prefs == null) return;
         prefs.edit().putLong("follow_prompt_update_time", updateTime).apply();
+    }
+
+    /** The Instagram versionName of the last launch, to notice an Instagram update. */
+    static String getLastInstagramVersion() {
+        SharedPreferences prefs = prefs();
+        return prefs == null ? null : prefs.getString("last_instagram_version", null);
+    }
+
+    static void setLastInstagramVersion(String value) {
+        SharedPreferences prefs = prefs();
+        if (prefs == null || value == null) return;
+        prefs.edit().putString("last_instagram_version", value).apply();
     }
 
     public static void setNeedsRestart() { sNeedsRestart = true; }

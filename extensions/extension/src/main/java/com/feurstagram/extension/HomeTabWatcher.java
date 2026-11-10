@@ -30,6 +30,14 @@ public final class HomeTabWatcher implements ViewTreeObserver.OnGlobalLayoutList
 
     @Override
     public void onGlobalLayout() {
+        try {
+            install();
+        } catch (Throwable t) {
+            Health.failure("Settings entry point", t);
+        }
+    }
+
+    private void install() {
         ViewGroup bar = tabBar;
         if (bar == null) return;
         View homeTab = Hiders.settingsTab(bar);

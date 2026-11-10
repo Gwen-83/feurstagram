@@ -27,6 +27,7 @@ public final class Toasts {
      */
     public static boolean shouldSuppress() {
         try {
+            Health.seen(Health.Hook.POPUPS);
             return Config.arePopupsHidden();
         } catch (Throwable t) {
             return false;

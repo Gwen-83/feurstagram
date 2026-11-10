@@ -121,6 +121,7 @@ public final class Block {
 
     /** Main hook: throw if this request should be blocked. */
     public static void throwIfBlocked(URI uri) throws IOException {
+        Health.seen(Health.Hook.NETWORK);
         if (uri == null) return;
         String path = uri.getPath();
         if (path == null) return;
@@ -174,8 +175,9 @@ public final class Block {
         if (key == null) return null;
         // A new unit starts: whatever media it wraps is parsed right after this.
         MEDIA_IS_AD.get()[0] = false;
-        boolean drop = (Config.isAdsBlocked() && equalsAny(key, AD_FEED_UNITS))
-                || (Config.isSuggestedBlocked() && equalsAny(key, SUGGESTED_FEED_UNITS));
+        Health.seen(Health.Hook.FEED_UNITS);
+        boolean drop = (Config.isAdsInFeedBlocked() && equalsAny(key, AD_FEED_UNITS))
+                || (Config.isSuggestedInFeedBlocked() && equalsAny(key, SUGGESTED_FEED_UNITS));
         // Debug builds only (see DebugBridge): shows every unit type the timeline
         // actually contains and whether it was dropped — the way to tell a patch
         // that no longer runs from one whose unit list is out of date.
@@ -215,6 +217,7 @@ public final class Block {
      * parses, carousel children included (a child of an ad is an ad too).
      */
     public static void onMediaField(String key) {
+        Health.seen(Health.Hook.AD_MEDIA);
         if (key != null && equalsAny(key, AD_MEDIA_FIELDS)) MEDIA_IS_AD.get()[0] = true;
     }
 
@@ -224,7 +227,7 @@ public final class Block {
      * unit empty — the same state as an unknown unit type, which Instagram drops.
      */
     public static Object filterFeedMedia(Object media) {
-        boolean drop = media != null && MEDIA_IS_AD.get()[0] && Config.isAdsBlocked();
+        boolean drop = media != null && MEDIA_IS_AD.get()[0] && Config.isAdsInFeedBlocked();
         if (DebugBridge.isNetworkTraceEnabled()) {
             Log.i("FeurFeed", (drop ? "drop " : "keep ")
                     + (MEDIA_IS_AD.get()[0] ? "sponsored media" : "media"));
@@ -249,7 +252,8 @@ public final class Block {
      * the tray response itself, so the network block cannot catch them.
      */
     public static Object filterTrayEntry(Object entry) {
-        if (entry == null || !Config.isSuggestedBlocked()) return entry;
+        Health.seen(Health.Hook.STORY_TRAY);
+        if (entry == null || !Config.isSuggestedStoriesBlocked()) return entry;
         try {
             String getter = trayEntryTypeGetter();
             if (getter.isEmpty()) return entry;

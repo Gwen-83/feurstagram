@@ -1,0 +1,86 @@
+package com.feurstagram.extension;
+
+/**
+ * Every Instagram resource id Feurstagram looks up, in one place, with what
+ * stops working when Instagram drops or renames it.
+ *
+ * Instagram reshuffles its numeric ids every release but mostly keeps the
+ * names, which is why everything here is looked up by name. A name that no
+ * longer resolves is the clearest sign a new Instagram build changed its
+ * structure: {@link Health} resolves this whole table at launch and lists the
+ * misses on the Compatibility page, and {@code scripts/release-check.sh} checks
+ * the same names against an APK before it is released.
+ */
+final class Ids {
+
+    private Ids() {}
+
+    // Navigation
+    static final String TAB_BAR = "tab_bar";
+    static final String SIDE_RAIL = "ls_nav_bar";
+    static final String TAB_HOME = "feed_tab";
+    static final String TAB_SEARCH = "search_tab";
+    static final String TAB_REELS = "clips_tab";
+    static final String TAB_CREATE = "creation_tab";
+    static final String TAB_DIRECT = "direct_tab";
+    static final String TAB_PROFILE = "profile_tab";
+    static final String TAB_PAGER = "swipeable_tab_view_pager";
+
+    // Surfaces hidden by view
+    static final String NOTES_TRAY = "cf_hub_recycler_view";
+    static final String INSTANTS_ENTRY = "creation_entrypoint";
+    static final String INSTANTS_PREVIEW = "direct_quick_snap_consumption_preview";
+    static final String FEED_HEADER_BUTTONS = "action_bar_buttons_container_right";
+    static final String NOTIFICATION_BUTTON = "notification";
+    static final String NOTIFICATIONS_RAIL_TAB = "news_tab";
+    static final String REELS_ACTION_BAR = "clips_viewer_action_bar";
+    static final String REELS_TABS = "action_bar_tab_layout";
+
+    // Stories in Messages
+    static final String STORIES_TRAY = "reels_tray_container";
+    static final String INBOX_LIST = "inbox_refreshable_thread_list_recyclerview";
+    static final String INBOX_ACTION_BAR = "direct_inbox_action_bar";
+    static final String INBOX_END_BUTTONS = "action_bar_end_action_buttons";
+    static final String INBOX_START_BUTTONS = "action_bar_start_action_buttons";
+    static final String FEED_ACTION_BAR = "main_feed_action_bar";
+
+    /** One looked-up name and the feature that depends on it. */
+    static final class Entry {
+        final String name;
+        final String feature;
+        /** Without it Feurstagram cannot open its settings or hide tabs at all. */
+        final boolean critical;
+
+        Entry(String name, String feature, boolean critical) {
+            this.name = name;
+            this.feature = feature;
+            this.critical = critical;
+        }
+    }
+
+    static final Entry[] ALL = {
+            new Entry(TAB_BAR, "Settings entry point, navigation bar", true),
+            new Entry(TAB_HOME, "Settings entry point (long-press Home)", true),
+            new Entry(SIDE_RAIL, "Large screens: side navigation rail", false),
+            new Entry(TAB_SEARCH, "Navigation bar: Search icon", false),
+            new Entry(TAB_REELS, "Navigation bar: Reels icon", false),
+            new Entry(TAB_CREATE, "Navigation bar: Create icon", false),
+            new Entry(TAB_DIRECT, "Navigation bar: Messages icon", false),
+            new Entry(TAB_PROFILE, "Navigation bar: Profile icon", false),
+            new Entry(TAB_PAGER, "Swipes skip hidden tabs", false),
+            new Entry(NOTES_TRAY, "Notes tray (view form)", false),
+            new Entry(INSTANTS_ENTRY, "Instants entry point", false),
+            new Entry(INSTANTS_PREVIEW, "Instants preview in Messages", false),
+            new Entry(FEED_HEADER_BUTTONS, "Notifications button", false),
+            new Entry(NOTIFICATION_BUTTON, "Notifications button", false),
+            new Entry(NOTIFICATIONS_RAIL_TAB, "Notifications button (large screens)", false),
+            new Entry(REELS_ACTION_BAR, "Friends in Reels", false),
+            new Entry(REELS_TABS, "Friends in Reels", false),
+            new Entry(STORIES_TRAY, "Stories in Messages: the tray", false),
+            new Entry(INBOX_LIST, "Stories in Messages: the inbox list", false),
+            new Entry(INBOX_ACTION_BAR, "Stories in Messages: notifications button", false),
+            new Entry(INBOX_END_BUTTONS, "Stories in Messages: notifications button", false),
+            new Entry(INBOX_START_BUTTONS, "Stories in Messages: header layout", false),
+            new Entry(FEED_ACTION_BAR, "Stories in Messages: notifications button", false),
+    };
+}

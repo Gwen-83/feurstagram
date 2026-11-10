@@ -25,6 +25,7 @@ public final class Display {
     private Display() {}
 
     public static void setColorMode(Window window, int mode) {
+        Health.seen(Health.Hook.DISPLAY);
         if (window == null) return;
         window.setColorMode(Config.isForceSdr() ? COLOR_MODE_DEFAULT : mode);
     }

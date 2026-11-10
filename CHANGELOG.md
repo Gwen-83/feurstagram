@@ -2,6 +2,31 @@
 
 Tous les changements notables de Feurstagram sont documentés ici.
 
+## [1.2.0-beta.1] - 2026-11-10 (early access)
+
+Préversion publiée sur le canal bêta (`version-beta.json`), pas sur le canal stable.
+
+### Ajoutés
+
+- **Focus** : sessions de 15 minutes à 2 heures et créneaux hebdomadaires (jusqu’à 3) qui masquent un ensemble choisi de surfaces par-dessus les réglages. Une session ne peut être ni arrêtée ni raccourcie, seulement prolongée ; le profil et le planning sont figés tant que le focus tourne. La fin est mesurée sur l’horloge depuis le démarrage : avancer l’heure du téléphone ne l’arrête pas.
+- **Presets** : quatre presets prêts à l’emploi (Messages et Stories seulement, Social sain, Fil propre, Confidentialité d’abord) et jusqu’à 8 presets personnels. Chaque application montre d’abord la liste exacte des changements.
+- **Sauvegarde** : export de tous les réglages, du planning de focus et des presets (copie ou partage), import avec aperçu des changements. Le verrou permanent et un focus en cours restent appliqués.
+- **Blocages plus fins** : « Suggested posts in the feed », « Suggested accounts in the story tray » et « Sponsored posts in the feed » se règlent séparément des suggestions et publicités ailleurs. Non réglés, ils suivent leur réglage parent.
+- **Compatibilité** : page qui montre la version d’Instagram et si elle a été testée, les identifiants de vues disparus, les points d’entrée actifs et les hiders désactivés après erreur, avec un rapport copiable. Un toast prévient une fois quand Instagram passe à une version non testée.
+- **Traçabilité** : l’APK embarque le commit git et sa date ; `scripts/release-check.sh` vérifie tout avant publication et produit l’empreinte SHA-256 et un manifeste de release.
+- Tests unitaires sur une configuration simulée (verrou permanent, focus, presets, import, registre des réglages, cohérence de release) et CI GitHub Actions.
+
+### Modifiés
+
+- Les lignes verrouillées disent pourquoi (« Frozen by the permanent lock… », « Hidden by focus until 14:30… ») et l’expliquent au toucher.
+- La confirmation du verrou permanent liste exactement ce qui sera figé ; un bandeau « Status » en tête des réglages rappelle le verrou, un focus en cours et les problèmes de compatibilité.
+- Tous les identifiants de vues Instagram sont centralisés et mis en cache (la recherche par nom n’est plus refaite à chaque passe de layout).
+- Les hiders de vues sont protégés : une erreur répétée désactive le hider concerné au lieu de risquer un crash d’Instagram.
+
+### Corrigés
+
+- Activer le verrou permanent avec des changements non validés les écrivait sans redémarrer l’app : ils ne s’appliquaient qu’au lancement suivant.
+
 ## [1.1.11] - 2026-11-10
 
 ### Ajoutés

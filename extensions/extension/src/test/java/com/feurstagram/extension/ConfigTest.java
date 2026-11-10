@@ -12,8 +12,7 @@ public class ConfigTest {
 
     @After
     public void reset() {
-        Config.clearPendingChanges();
-        Config.resetRestartFlag();
+        FakePrefs.uninstall();
     }
 
     @Test

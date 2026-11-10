@@ -132,18 +132,16 @@ public final class MessagesStories {
         sRoot = new WeakReference<>(root);
         // The feed builds its tray after the inbox may have bound the row, and
         // rebuilds it now and then: place it in the row whenever it shows up.
-        root.getViewTreeObserver().addOnGlobalLayoutListener(new ViewTreeObserver.OnGlobalLayoutListener() {
-            @Override
-            public void onGlobalLayout() {
-                try {
-                    adoptTray(null);
-                    adoptHeart();
-                    resumeLateController();
-                } catch (Throwable ignored) {
-                    // a layout pass Instagram reshaped: leave everything as it is
-                }
-            }
-        });
+        root.getViewTreeObserver().addOnGlobalLayoutListener(Health.guard(root, "Stories in Messages",
+                () -> {
+                    try {
+                        adoptTray(null);
+                        adoptHeart();
+                        resumeLateController();
+                    } catch (ReflectiveOperationException ignored) {
+                        // a controller Instagram reshaped: the tray still shows
+                    }
+                }));
     }
 
     // --- Called from Instagram's code (MessagesStories patch) -------------------------
@@ -165,6 +163,7 @@ public final class MessagesStories {
     public static void onListUpdate(Object adapter, Object update) {
         try {
             if (!Config.isStoriesInMessagesShown() || adapter == null || update == null) return;
+            Health.seen(Health.Hook.LIST_UPDATES);
             if (!isInboxAdapter(adapter)) return;
             Field field = updateList(update);
             if (field == null) return;
@@ -420,7 +419,7 @@ public final class MessagesStories {
             // Asked of the pager and of the list inside it, which the pager's
             // own answer comes from.
             Context context = view.getContext();
-            int pagerId = Hiders.resolveId(context, "swipeable_tab_view_pager");
+            int pagerId = Hiders.resolveId(context, Ids.TAB_PAGER);
             boolean pager = pagerId != 0 && (view.getId() == pagerId
                     || (view.getParent() instanceof View && ((View) view.getParent()).getId() == pagerId));
             if (!pager) return canScroll;
@@ -440,7 +439,7 @@ public final class MessagesStories {
     /** A tab shown in the bar with a page behind it (Create opens the camera, not a page). */
     private static boolean isPageTab(View tab) {
         if (tab.getVisibility() != View.VISIBLE) return false;
-        int create = Hiders.resolveId(tab.getContext(), "creation_tab");
+        int create = Hiders.resolveId(tab.getContext(), Ids.TAB_CREATE);
         return create == 0 || tab.getId() != create;
     }
 
@@ -477,7 +476,7 @@ public final class MessagesStories {
     private static View tray() {
         ViewGroup root = sRoot.get();
         if (root == null) return null;
-        int id = Hiders.resolveId(root.getContext(), "reels_tray_container");
+        int id = Hiders.resolveId(root.getContext(), Ids.STORIES_TRAY);
         View tray = id == 0 ? null : root.getRootView().findViewById(id);
         return tray != null ? tray : sTray.get();
     }
@@ -497,7 +496,7 @@ public final class MessagesStories {
         ViewGroup root = sRoot.get();
         if (root == null) return null;
         Context context = root.getContext();
-        int id = Hiders.resolveId(context, "inbox_refreshable_thread_list_recyclerview");
+        int id = Hiders.resolveId(context, Ids.INBOX_LIST);
         View list = id == 0 ? null : root.getRootView().findViewById(id);
         return list instanceof ViewGroup ? (ViewGroup) list : null;
     }
@@ -516,11 +515,11 @@ public final class MessagesStories {
         if (root == null) return;
         Context context = root.getContext();
         View window = root.getRootView();
-        ViewGroup buttons = child(window, context, "direct_inbox_action_bar", "action_bar_end_action_buttons");
+        ViewGroup buttons = child(window, context, Ids.INBOX_ACTION_BAR, Ids.INBOX_END_BUTTONS);
         if (buttons == null) return;
         View placed = sHeart.get();
-        ViewGroup feedButtons = child(window, context, "main_feed_action_bar", "action_bar_buttons_container_right");
-        View heart = feedButtons == null ? null : childById(context, feedButtons, "notification");
+        ViewGroup feedButtons = child(window, context, Ids.FEED_ACTION_BAR, Ids.FEED_HEADER_BUTTONS);
+        View heart = feedButtons == null ? null : childById(context, feedButtons, Ids.NOTIFICATION_BUTTON);
         if (heart == null) heart = placed;
         if (heart == null || heart.getParent() == buttons) return;
         if (placed != null && placed != heart && placed.getParent() instanceof ViewGroup) {
@@ -558,7 +557,7 @@ public final class MessagesStories {
         buttons.measure(0, 0);
         int width = buttons.getMeasuredWidth();
         View start = buttons.getParent() instanceof ViewGroup
-                ? childById(context, (View) buttons.getParent(), "action_bar_start_action_buttons") : null;
+                ? childById(context, (View) buttons.getParent(), Ids.INBOX_START_BUTTONS) : null;
         ViewGroup.LayoutParams startParams = start == null ? null : start.getLayoutParams();
         if (startParams != null && startParams.width == endParams.width) {
             start.measure(0, 0);

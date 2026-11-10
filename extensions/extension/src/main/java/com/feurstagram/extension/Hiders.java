@@ -21,32 +21,34 @@ public final class Hiders {
     public static void installAll(ViewGroup root) {
         if (root == null) return;
         ViewTreeObserver observer = root.getViewTreeObserver();
+        // Every hider is guarded (Health.guard): one that a reshaped Instagram screen
+        // makes throw is switched off after a few failures, never Instagram itself.
         // Notes tray (also taken out of the inbox's list, see onListUpdate), Instants entry-points.
-        observer.addOnGlobalLayoutListener(new VisibilityHider(root, "block_notes", "cf_hub_recycler_view"));
-        observer.addOnGlobalLayoutListener(new VisibilityHider(root, "block_instants",
-                "creation_entrypoint", "direct_quick_snap_consumption_preview"));
+        add(root, "Notes tray", new VisibilityHider(root, "block_notes", Ids.NOTES_TRAY));
+        add(root, "Instants", new VisibilityHider(root, "block_instants",
+                Ids.INSTANTS_ENTRY, Ids.INSTANTS_PREVIEW));
         // Notifications ("heart") button in the feed header. Opt-in (default visible).
         // Scoped to the feed action bar's right button container: the target view id
         // ("notification") is shared with the unread-DM badge on the Direct tab, so
         // an unscoped search could hide that badge instead.
-        observer.addOnGlobalLayoutListener(new VisibilityHider(root, "block_notifications",
-                false, false, "action_bar_buttons_container_right", "notification"));
+        add(root, "Notifications button", new VisibilityHider(root, "block_notifications",
+                false, false, Ids.FEED_HEADER_BUTTONS, Ids.NOTIFICATION_BUTTON));
         // On large screens that button is a tab of the side rail.
-        observer.addOnGlobalLayoutListener(new VisibilityHider(root, "block_notifications",
-                false, false, "ls_nav_bar", "news_tab"));
+        add(root, "Notifications button (side rail)", new VisibilityHider(root, "block_notifications",
+                false, false, Ids.SIDE_RAIL, Ids.NOTIFICATIONS_RAIL_TAB));
         // Bottom-navigation icons, each shown/hidden independently. These use the
         // inverted "nav_show_<tab>" preference (true = shown). Home has its own
         // hider: it carries the settings gesture, so it may only go when another
         // icon stays to take it over. Reels defaults to hidden, matching the old
         // "blocking reels hid its tab" behaviour.
-        observer.addOnGlobalLayoutListener(new HomeTabHider(root));
-        observer.addOnGlobalLayoutListener(new VisibilityHider(root, "nav_show_search", true, true, null, "search_tab"));
-        observer.addOnGlobalLayoutListener(new VisibilityHider(root, "nav_show_reels", false, true, null, "clips_tab"));
-        observer.addOnGlobalLayoutListener(new VisibilityHider(root, "nav_show_create", true, true, null, "creation_tab"));
-        observer.addOnGlobalLayoutListener(new VisibilityHider(root, "nav_show_direct", true, true, null, "direct_tab"));
-        observer.addOnGlobalLayoutListener(new VisibilityHider(root, "nav_show_profile", true, true, null, "profile_tab"));
+        add(root, "Home icon", new HomeTabHider(root));
+        add(root, "Search icon", new VisibilityHider(root, "nav_show_search", true, true, null, Ids.TAB_SEARCH));
+        add(root, "Reels icon", new VisibilityHider(root, "nav_show_reels", false, true, null, Ids.TAB_REELS));
+        add(root, "Create icon", new VisibilityHider(root, "nav_show_create", true, true, null, Ids.TAB_CREATE));
+        add(root, "Messages icon", new VisibilityHider(root, "nav_show_direct", true, true, null, Ids.TAB_DIRECT));
+        add(root, "Profile icon", new VisibilityHider(root, "nav_show_profile", true, true, null, Ids.TAB_PROFILE));
         // "Friends" tab in the Reels viewer header.
-        observer.addOnGlobalLayoutListener(new FriendsLaneHider(root));
+        add(root, "Friends in Reels", new FriendsLaneHider(root));
         // Cold-start landing-page redirect.
         observer.addOnGlobalLayoutListener(new LandingWatcher(root));
         // Keep swipes off the pages whose tab was hidden.
@@ -55,12 +57,26 @@ public final class Hiders {
         MessagesStories.install(root);
     }
 
+    private static void add(ViewGroup root, String name, ViewTreeObserver.OnGlobalLayoutListener listener) {
+        root.getViewTreeObserver().addOnGlobalLayoutListener(Health.guard(root, name, listener));
+    }
+
+    /**
+     * Resolved ids by name. getIdentifier is a slow lookup and the hiders ask on
+     * every layout pass; the answer cannot change while the process lives.
+     */
+    private static final java.util.Map<String, Integer> ID_CACHE = new java.util.concurrent.ConcurrentHashMap<>();
+
     static int resolveId(Context context, String name) {
+        if (context == null || name == null) return 0;
+        Integer cached = ID_CACHE.get(name);
+        if (cached != null) return cached;
         Resources resources = context.getResources();
         int id = resources.getIdentifier(name, "id", context.getPackageName());
         if (id == 0) {
             id = resources.getIdentifier(name, "id", "com.instagram.android");
         }
+        ID_CACHE.put(name, id);
         return id;
     }
 
@@ -76,6 +92,7 @@ public final class Hiders {
      * Messages.
      */
     public static int backHistoryDepth(java.util.List<?> history, int depth) {
+        Health.seen(Health.Hook.BACK_HISTORY);
         try {
             if (history == null || Config.isHomeTabShown()) return depth;
             int shown = 0;
@@ -136,9 +153,9 @@ public final class Hiders {
         Context context = view.getContext();
         View window = view.getRootView();
         if (context == null || window == null) return null;
-        ViewGroup bottom = barById(window, context, "tab_bar");
+        ViewGroup bottom = barById(window, context, Ids.TAB_BAR);
         if (bottom != null && bottom.getChildCount() > 0) return bottom;
-        ViewGroup rail = barById(window, context, "ls_nav_bar");
+        ViewGroup rail = barById(window, context, Ids.SIDE_RAIL);
         return rail != null && rail.getChildCount() > 0 ? rail : bottom;
     }
 
@@ -163,6 +180,7 @@ public final class Hiders {
      * resource id at all, so the row itself goes rather than a view (issue #144).
      */
     public static void onListUpdate(Object update) {
+        Health.seen(Health.Hook.LIST_UPDATES);
         try {
             if (update == null || !Config.isNotesBlocked()) return;
             java.lang.reflect.Field field = MessagesStories.updateList(update);
@@ -207,7 +225,7 @@ public final class Hiders {
         for (int i = 0; i < bar.getChildCount(); i++) {
             String name = tabName(bar.getChildAt(i));
             String key = Config.navKeyForTab(name);
-            if (key != null && !"feed_tab".equals(name) && Config.isNavTabShown(key)) return true;
+            if (key != null && !Ids.TAB_HOME.equals(name) && Config.isNavTabShown(key)) return true;
         }
         return false;
     }
@@ -223,14 +241,14 @@ public final class Hiders {
         View home = null;
         for (int i = 0; i < bar.getChildCount(); i++) {
             View tab = bar.getChildAt(i);
-            if ("feed_tab".equals(tabName(tab))) home = tab;
+            if (Ids.TAB_HOME.equals(tabName(tab))) home = tab;
         }
         if (home != null && !isHomeHidden(bar)) return home;
         for (int i = 0; i < bar.getChildCount(); i++) {
             View tab = bar.getChildAt(i);
             String name = tabName(tab);
             String key = Config.navKeyForTab(name);
-            if (key != null && !"feed_tab".equals(name) && Config.isNavTabShown(key)) return tab;
+            if (key != null && !Ids.TAB_HOME.equals(name) && Config.isNavTabShown(key)) return tab;
         }
         return home;
     }
@@ -250,7 +268,7 @@ public final class Hiders {
             int visibility = isHomeHidden(bar) ? View.GONE : View.VISIBLE;
             for (int i = 0; i < bar.getChildCount(); i++) {
                 View tab = bar.getChildAt(i);
-                if ("feed_tab".equals(tabName(tab)) && tab.getVisibility() != visibility) {
+                if (Ids.TAB_HOME.equals(tabName(tab)) && tab.getVisibility() != visibility) {
                     tab.setVisibility(visibility);
                 }
             }
@@ -354,12 +372,12 @@ public final class Hiders {
             View searchRoot = root.getRootView();
             if (searchRoot == null) searchRoot = root;
 
-            int barId = resolveId(context, "clips_viewer_action_bar");
+            int barId = resolveId(context, Ids.REELS_ACTION_BAR);
             if (barId == 0) return;
             View bar = searchRoot.findViewById(barId);
             if (bar == null) return; // not on the Reels surface right now
 
-            int tabsId = resolveId(context, "action_bar_tab_layout");
+            int tabsId = resolveId(context, Ids.REELS_TABS);
             if (tabsId == 0) return;
             View tabs = bar.findViewById(tabsId);
             if (!(tabs instanceof ViewGroup)) return;
@@ -396,6 +414,16 @@ public final class Hiders {
 
         @Override
         public void onGlobalLayout() {
+            try {
+                redirect();
+            } catch (Throwable t) {
+                // A reshaped tab bar: open wherever Instagram opens, never crash.
+                Health.failure("Landing page", t);
+                detach();
+            }
+        }
+
+        private void redirect() {
             ViewGroup root = container;
             if (root == null) return;
             if (done) {
@@ -409,11 +437,11 @@ public final class Hiders {
             String landing = Config.getLandingPage();
             String target;
             if ("search".equals(landing)) {
-                target = "search_tab";
+                target = Ids.TAB_SEARCH;
             } else if ("direct".equals(landing)) {
-                target = "direct_tab";
+                target = Ids.TAB_DIRECT;
             } else if ("profile".equals(landing)) {
-                target = "profile_tab";
+                target = Ids.TAB_PROFILE;
             } else if (Config.isHomeTabShown()) {
                 detach(); // "home" or unknown: nothing to do
                 return;
@@ -461,7 +489,7 @@ public final class Hiders {
             for (int i = 0; i < bar.getChildCount(); i++) {
                 View tab = bar.getChildAt(i);
                 String name = tabName(tab);
-                if ("feed_tab".equals(name) || "creation_tab".equals(name)) continue;
+                if (Ids.TAB_HOME.equals(name) || Ids.TAB_CREATE.equals(name)) continue;
                 String key = Config.navKeyForTab(name);
                 if (key != null && Config.isNavTabShown(key)) return tab;
             }

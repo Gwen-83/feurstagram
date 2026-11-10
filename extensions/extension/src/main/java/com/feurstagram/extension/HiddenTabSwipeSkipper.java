@@ -89,7 +89,7 @@ public final class HiddenTabSwipeSkipper {
             Context context = r.getContext();
             if (context == null) return;
 
-            int pagerId = Hiders.resolveId(context, "swipeable_tab_view_pager");
+            int pagerId = Hiders.resolveId(context, Ids.TAB_PAGER);
             if (pagerId == 0) { detach(); return; }
 
             View pager = r.getRootView().findViewById(pagerId);
@@ -160,6 +160,14 @@ public final class HiddenTabSwipeSkipper {
 
         @Override
         public void onScrollChanged() {
+            try {
+                skip();
+            } catch (Throwable t) {
+                Health.failure("Swipes skip hidden tabs", t);
+            }
+        }
+
+        private void skip() {
             int current = selectedIndex();
             if (current < 0) return; // no tab marked live: nothing to reason about
 

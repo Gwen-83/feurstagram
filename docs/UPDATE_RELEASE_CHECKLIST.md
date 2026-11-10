@@ -46,6 +46,22 @@ Si un ordre dit “fais l’APK”, il faut utiliser la commande complète patch
 
 ---
 
+## 0) Tout vérifier en une commande
+
+```bash
+scripts/release-check.sh build/input/instagram_<version>.apkm --write-version-json
+```
+
+Le script vérifie la version d’Instagram et ses identifiants de vues, met à jour `compatibility.json`, lance les tests unitaires (dont la cohérence `version.json` / notes embarquées / CHANGELOG), construit `build/release/feurstagram.apk`, vérifie que tous les patches s’appliquent et la signature, puis écrit `feurstagram.apk.sha256` et `release-manifest.json` (versions, commit git, empreintes, certificat). Avec `--write-version-json`, il reporte le SHA-256 dans `version.json`.
+
+Pour une préversion (nom en `-beta.N`), ajouter `--beta` : le script vérifie `version-beta.json` au lieu de `version.json` et produit `feurstagram-beta.apk`, à uploader sous ce nom pour ne jamais écraser l’APK stable. Seuls les utilisateurs ayant activé « Early-access beta builds » la voient. Le `versionCode` d’une bêta doit dépasser celui de la stable, et la stable suivante doit dépasser celui de la bêta.
+
+Il s’arrête sur « NOT releasable » au moindre échec. Committer avant de lancer le script pour que le build soit traçable (le commit est inscrit dans l’APK et dans le manifeste). Voir aussi [COMPATIBILITY.md](COMPATIBILITY.md).
+
+Les étapes ci-dessous restent la référence de ce que le script vérifie.
+
+---
+
 ## 1) Mettre à jour la version du build
 
 La version de l’APK et la version installée côté app doivent correspondre à la version qui sera publiée.
@@ -256,6 +272,7 @@ Il est prudent de tester un cas de mise à jour réelle avec une version plus r�
 
 Avant de dire qu’une version est “prête” :
 
+- [ ] `scripts/release-check.sh` termine sur « Releasable »
 - [ ] `CURRENT_CUSTOM_VERSION_CODE` a été incrémenté
 - [ ] `CURRENT_CUSTOM_VERSION_NAME` a été mis à jour
 - [ ] `CURRENT_CUSTOM_RELEASE_NOTES` contient les mêmes notes que `releaseNotes` de `version.json`

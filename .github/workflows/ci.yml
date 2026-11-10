@@ -1,0 +1,37 @@
+name: CI
+
+# Unit tests and patch compilation on every push and pull request. The full
+# APK is not built here: it needs an Instagram APK, which is not redistributed;
+# scripts/release-check.sh does that part locally before a release.
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Unit tests and patch compilation
+        env:
+          # The patcher comes from GitHub Packages. GITHUB_TOKEN can read public
+          # packages; set a GPR_KEY secret (a token with read:packages) if not.
+          GITHUB_ACTOR: ${{ github.actor }}
+          GITHUB_TOKEN: ${{ secrets.GPR_KEY || secrets.GITHUB_TOKEN }}
+        run: ./gradlew --console=plain :extensions:extension:testDebugUnitTest :patches:compileKotlin -x lint
+
+      - name: Test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-test-report
+          path: extensions/extension/build/reports/tests/testDebugUnitTest/
+          if-no-files-found: ignore

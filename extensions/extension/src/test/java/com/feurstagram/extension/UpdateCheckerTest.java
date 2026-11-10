@@ -67,7 +67,11 @@ public class UpdateCheckerTest {
     @Test
     public void embeddedReleaseNotesDescribeTheRunningVersionInSections() {
         String notes = UpdateChecker.CURRENT_CUSTOM_RELEASE_NOTES;
-        assertTrue(notes.startsWith("# Feurstagram " + UpdateChecker.CURRENT_CUSTOM_VERSION_NAME + "\n"));
+        // The title may carry a suffix ("(early access)") but names this exact version.
+        assertTrue(notes.startsWith("# Feurstagram " + UpdateChecker.CURRENT_CUSTOM_VERSION_NAME));
+        String title = notes.substring(0, notes.indexOf('\n'));
+        assertTrue(title, title.equals("# Feurstagram " + UpdateChecker.CURRENT_CUSTOM_VERSION_NAME)
+                || title.startsWith("# Feurstagram " + UpdateChecker.CURRENT_CUSTOM_VERSION_NAME + " "));
         // A literal backslash-n would mean the constant was generated as escaped text.
         assertFalse(notes.contains("\\n"));
         assertTrue(UpdateChecker.splitReleaseSections(notes).size() >= 3);

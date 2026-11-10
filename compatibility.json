@@ -1,0 +1,13 @@
+{
+  "comment": "Instagram builds Feurstagram was checked against. The latest entry is the reference build. scripts/release-check.sh adds or updates the entry for the APK it patches; edit status and notes by hand after testing on a device.",
+  "tested": [
+    {
+      "instagram": "454.0.0.54.77",
+      "feurstagram": "1.2.0-beta.1",
+      "date": "2026-11-10",
+      "status": "ok",
+      "missingResources": [],
+      "notes": "Reference build. All 14 patches apply."
+    }
+  ]
+}

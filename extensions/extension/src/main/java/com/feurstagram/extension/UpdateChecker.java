@@ -117,6 +117,7 @@ public final class UpdateChecker implements Runnable {
             + "\n"
             + "## Mises à jour\n"
             + "- Depuis « Details » d’une mise à jour disponible, la dernière page propose directement « Update ».\n"
+            + "- Avec « Early-access beta builds » activé, la vérification de mise à jour échouait en silence tant qu’aucun manifeste bêta n’était en ligne ; elle retombe désormais sur la version stable.\n"
             + "- L’app ne se propose plus elle-même en mise à jour après une installation.\n"
             + "- Téléchargement uniquement en HTTPS, avec vérification SHA-256 quand l’éditeur la fournit.\n"
             + "- L’écran « What’s new » s’affiche à chaque nouvelle version Feurstagram, plus seulement quand Instagram change.\n"

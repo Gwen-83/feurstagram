@@ -2,6 +2,30 @@
 
 Tous les changements notables de Feurstagram sont documentés ici.
 
+## [1.1.11] - 2026-11-10
+
+### Ajoutés
+
+- Bouton « What’s new in this version » dans la page Updates : les nouveautés de la version installée sont relisibles à tout moment, sans réseau (elles sont embarquées dans le binaire).
+- `version.json` accepte un champ optionnel `sha256` (vérifié avant installation) et `apkUrlClone` pour les installations clone.
+
+### Modifiés
+
+- Aperçu des réglages regroupé par système : Content (Blocked surfaces, Home feed, Messages), Layout (Navigation bar, Landing page, Presets avec l’assistant), App (Privacy, Display and popups, Updates).
+- Page « What’s new » d’une mise à jour disponible : Previous / Next pendant la lecture, puis Previous / Update sur la dernière page ; la page reste ouverte le temps d’accorder la permission d’installation.
+- « Stories dans Messages » est désormais une option à activer (désactivée par défaut) : elle force la disposition à onglets d’Instagram, charge la page Home même quand l’app s’ouvre sur Messages, et rend la caméra story accessible depuis la boîte de réception.
+- La version installée est lue depuis les constantes du binaire, plus depuis une préférence écrite avant la confirmation de l’installation.
+- L’APK de mise à jour n’est téléchargée qu’en HTTPS.
+- Le mode confidentialité ne bloque plus les chemins trop larges `/data/` et `/session/` ; `/logging/` et `/api/v1/stats/` sont de nouveau bloqués en permanence.
+
+### Corrigés
+
+- Questionnaire Interface setup : le bouton « Next question » restait inactif après la première réponse ; il se débloque dès qu’une réponse est choisie, « Previous question » revient en arrière, et les options sont affichées comme des lignes de réglage.
+- Les stories réapparaissent dans Messages quand l’option est activée (les hooks de chargement de la page Home et de disposition avaient été neutralisés).
+- Retour depuis les paramètres annule les toggles non validés sans redémarrer l’app pour rien ; un preset choisi après un toggle n’est plus écrasé par ce toggle à la validation ; les toggles validés passent par le verrou permanent.
+- La détection du profil d’interface (Minimal / Compact / Familier / Personnalisé) correspond à ce que chaque profil applique ; le récapitulatif ne prétend plus masquer les stories.
+- L’app ne se propose plus elle-même en mise à jour après une installation ; « What’s new » se déclenche sur un changement de version Feurstagram, pas seulement d’Instagram.
+
 ## [1.1.0] - 2026-11-10
 
 ### Ajoutés
@@ -19,7 +43,6 @@ Tous les changements notables de Feurstagram sont documentés ici.
 ### Corrigés
 
 - Correction du bug où un switch restait coché sans avoir été appliqué.
-- Stabilisation du comportement des stories dans Messages et des écrans de paramètres.
 - Nettoyage de la logique de versionnage et de publication des notes de release.
 
 ## [1.0.9] - 2026-11-10

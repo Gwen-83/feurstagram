@@ -1,7 +1,10 @@
 package com.feurstagram.extension;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
 
 import java.util.List;
 
@@ -33,5 +36,40 @@ public class UpdateCheckerTest {
         assertNotNull(releases);
         assertEquals(2, releases.size());
         assertEquals("v1.0.9", releases.get(0).tag);
+    }
+
+    @Test
+    public void onlyHttpsApkUrlsAreTrusted() {
+        assertTrue(UpdateChecker.isTrustedApkUrl("https://example.com/feurstagram.apk"));
+        assertFalse(UpdateChecker.isTrustedApkUrl("http://example.com/feurstagram.apk"));
+        assertFalse(UpdateChecker.isTrustedApkUrl("https://user:pw@example.com/feurstagram.apk"));
+        assertFalse(UpdateChecker.isTrustedApkUrl("ftp://example.com/feurstagram.apk"));
+        assertFalse(UpdateChecker.isTrustedApkUrl(null));
+    }
+
+    @Test
+    public void cloneBuildsOnlyGetTheirOwnAsset() {
+        String json = "{\"apkUrl\":\"https://x/feurstagram.apk\",\"apkUrlClone\":\"https://x/feurstagram-clone.apk\"}";
+        assertEquals("https://x/feurstagram.apk", UpdateChecker.apkUrlFor(json, false));
+        assertEquals("https://x/feurstagram-clone.apk", UpdateChecker.apkUrlFor(json, true));
+        assertNull(UpdateChecker.apkUrlFor("{\"apkUrl\":\"https://x/feurstagram.apk\"}", true));
+        assertNull(UpdateChecker.apkUrlFor("{\"apkUrl\":\"http://x/feurstagram.apk\"}", false));
+    }
+
+    @Test
+    public void sha256FieldIsOnlyAcceptedAsHex() {
+        String hex = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+        assertEquals(hex, UpdateChecker.extractCustomSha256("{\"sha256\":\"" + hex.toUpperCase() + "\"}"));
+        assertNull(UpdateChecker.extractCustomSha256("{\"sha256\":\"not-a-hash\"}"));
+        assertNull(UpdateChecker.extractCustomSha256("{}"));
+    }
+
+    @Test
+    public void embeddedReleaseNotesDescribeTheRunningVersionInSections() {
+        String notes = UpdateChecker.CURRENT_CUSTOM_RELEASE_NOTES;
+        assertTrue(notes.startsWith("# Feurstagram " + UpdateChecker.CURRENT_CUSTOM_VERSION_NAME + "\n"));
+        // A literal backslash-n would mean the constant was generated as escaped text.
+        assertFalse(notes.contains("\\n"));
+        assertTrue(UpdateChecker.splitReleaseSections(notes).size() >= 3);
     }
 }

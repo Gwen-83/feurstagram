@@ -56,6 +56,7 @@ Dans `extensions/extension/src/main/java/com/feurstagram/extension/UpdateChecker
 
 - `CURRENT_CUSTOM_VERSION_CODE`
 - `CURRENT_CUSTOM_VERSION_NAME`
+- `CURRENT_CUSTOM_RELEASE_NOTES` : le même texte Markdown que `releaseNotes` dans `version.json` (c’est ce que montrent l’écran « What’s new » après la mise à jour et le bouton « What’s new in this version » de la page Updates)
 
 Exemple :
 
@@ -107,6 +108,8 @@ Format attendu :
   "versionCode": 4,
   "versionName": "1.0.3",
   "apkUrl": "https://<ton-domaine>/feurstagram.apk",
+  "apkUrlClone": "https://<ton-domaine>/feurstagram-clone.apk",
+  "sha256": "<empreinte SHA-256 hexadécimale de feurstagram.apk>",
   "releaseNotes": "Version 1.0.3 : message de release"
 }
 ```
@@ -115,8 +118,18 @@ Format attendu :
 
 - `versionCode` : entier, doit être supérieur à la précédente version
 - `versionName` : chaîne publique, exemple `"1.0.3"`
-- `apkUrl` : URL complète de l’APK téléchargée
+- `apkUrl` : URL complète de l’APK téléchargée, **en HTTPS** (une URL `http://` est ignorée : l’app propose alors la page des releases au lieu d’installer)
 - `releaseNotes` : texte affiché dans l’écran de mise à jour
+
+### Champs optionnels
+
+- `sha256` : empreinte SHA-256 (64 caractères hexadécimaux) de l’APK pointée par `apkUrl`. Si présente, l’app vérifie le fichier téléchargé avant de le passer à l’installateur et abandonne en cas d’écart. À générer avec :
+
+  ```bash
+  sha256sum feurstagram.apk
+  ```
+
+- `apkUrlClone` : URL (HTTPS) de l’APK construite avec le patch `Clone`. Une installation clone (autre nom de package) ne peut pas être mise à jour avec l’APK standard ; sans ce champ, elle ne propose pas d’installation directe.
 
 Important :
 
@@ -131,7 +144,7 @@ Important :
 Le flux de mise à jour appelle cette URL :
 
 ```java
-private static final String UPDATE_JSON_URL = "https://pub-8fc93b304f734838871d16cf8dfe2dc5.r2.dev/version.json";
+private static final String STABLE_UPDATE_JSON_URL = "https://pub-8fc93b304f734838871d16cf8dfe2dc5.r2.dev/version.json";
 ```
 
 Il faut donc tester directement la ressource distante :
@@ -196,22 +209,14 @@ Sinon, l’app croira à tort qu’une mise à jour est disponible.
 
 ---
 
-## 7) Vider / mettre à jour la version installée localement si nécessaire
+## 7) La version installée est celle du binaire, pas une préférence
 
-Le code stocke la version installée dans les préférences de l’application :
+L’app ne stocke plus la version installée dans les `SharedPreferences`. Les deux constantes `CURRENT_CUSTOM_VERSION_CODE` / `CURRENT_CUSTOM_VERSION_NAME` compilées dans `UpdateChecker` sont la seule source de vérité :
 
-- `feurstagram_custom_version_code`
-- `feurstagram_custom_version_name`
+- la comparaison « mise à jour disponible » se fait contre `CURRENT_CUSTOM_VERSION_CODE` ;
+- l’écran « What’s new » se déclenche quand `CURRENT_CUSTOM_VERSION_NAME` change par rapport à la dernière version vue (clé `last_seen_version`), et seulement si `version.json` décrit encore cette version.
 
-Ces valeurs sont enregistrées dans le `SharedPreferences` nommé `feurstagram_prefs`.
-
-Quand la version est installée pour la première fois, le code fait :
-
-```java
-storeInstalledCustomVersion(CURRENT_CUSTOM_VERSION_CODE, CURRENT_CUSTOM_VERSION_NAME);
-```
-
-Il faut donc que cette valeur soit exacte après l’installation de la nouvelle release.
+Conséquence : oublier d’incrémenter les constantes avant de construire l’APK fait que la nouvelle build se propose elle-même en mise à jour. C’est le point 1 de cette checklist.
 
 ---
 
@@ -253,10 +258,12 @@ Avant de dire qu’une version est “prête” :
 
 - [ ] `CURRENT_CUSTOM_VERSION_CODE` a été incrémenté
 - [ ] `CURRENT_CUSTOM_VERSION_NAME` a été mis à jour
+- [ ] `CURRENT_CUSTOM_RELEASE_NOTES` contient les mêmes notes que `releaseNotes` de `version.json`
 - [ ] le code a été recompilé
 - [ ] l’APK générée est bien la nouvelle version
 - [ ] `version.json` a été modifié avec les mêmes valeurs
-- [ ] `apkUrl` pointe vers la bonne APK publique
+- [ ] `apkUrl` pointe vers la bonne APK publique, en HTTPS
+- [ ] `sha256` (si renseigné) correspond à l’APK réellement en ligne
 - [ ] le JSON est accessible via HTTP 200
 - [ ] l’APK est accessible via HTTP 200
 - [ ] le JSON est bien encodé UTF-8 et valide JSON

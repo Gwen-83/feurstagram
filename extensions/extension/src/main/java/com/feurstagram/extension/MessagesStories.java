@@ -171,16 +171,15 @@ public final class MessagesStories {
             @SuppressWarnings("unchecked")
             List<Object> rows = (List<Object>) field.get(update);
             if (rows == null) return;
-            boolean showTray = Config.isStoriesInMessagesShown() && !Config.isStoriesBlocked();
-            if (!showTray) {
-                boolean changed = false;
-                for (int i = rows.size() - 1; i >= 0; i--) {
-                    if (rows.get(i) == StoriesTrayRow.Model.INSTANCE) {
-                        rows.remove(i);
-                        changed = true;
-                    }
+            // Blocked stories leave the tray empty: no row for it then. Instagram's
+            // lists may be unmodifiable, so the row is taken out of a copy.
+            if (Config.isStoriesBlocked()) {
+                if (!rows.contains(StoriesTrayRow.Model.INSTANCE)) return;
+                List<Object> without = new ArrayList<>(rows.size());
+                for (Object row : rows) {
+                    if (row != StoriesTrayRow.Model.INSTANCE) without.add(row);
                 }
-                if (changed) field.set(update, rows);
+                field.set(update, without);
                 return;
             }
             List<Object> withTray = new ArrayList<>(rows.size() + 1);
@@ -351,26 +350,58 @@ public final class MessagesStories {
      * Instagram has three layouts, picked per account and sometimes per launch: the
      * one with a tab pager and a Messages tab, an older one with no Messages tab
      * and each page torn down as it is left, and one whose Home page holds no
-     * stories tray. This mode only stands on the first, so it is forced.
+     * stories tray. The tray in the inbox only stands on the first, so it is
+     * forced while the setting is on.
      */
     public static Object forcedNavigationVariant(Class<?> variants) {
-        return null;
+        Boolean forced = sForcesVariant;
+        if (forced == null) {
+            // Asked all over the app, and a settings change restarts the process:
+            // decided once, as soon as the preferences are reachable.
+            if (Config.getAppContext() == null) return null;
+            forced = Config.isStoriesInMessagesShown();
+            sForcesVariant = forced;
+        }
+        if (!forced) return null;
+        if (sForcedVariant == null) {
+            for (Object variant : variants.getEnumConstants()) {
+                if ("REELS_SECOND".equals(((Enum<?>) variant).name())) sForcedVariant = variant;
+            }
+        }
+        return sForcedVariant;
     }
+
+    private static Boolean sForcesVariant;
+
+    private static Object sForcedVariant;
 
     /**
      * Called by each tab page of the pager as it is created: whether it loads its
-     * content right away, when Instagram says not to. The toggle is kept out of
-     * the navigation logic and only affects the Messages tray injection.
+     * content right away, when Instagram says not to. The pages are built empty
+     * and fill up when first shown, and Home's is never shown if the app did not
+     * start on it (the Messages landing page, a notification, a link): it holds
+     * the stories tray the inbox borrows, so it has to load anyway.
      */
     public static boolean loadsTabEagerly(boolean eager, android.os.Bundle arguments) {
-        return eager;
+        try {
+            if (eager || arguments == null || !Config.isStoriesInMessagesShown()) return eager;
+            String tab = arguments.getString("TAB_FRAGMENT_TAG");
+            return tab != null && tab.startsWith("fragment_feed");
+        } catch (Throwable ignored) {
+            return eager;
+        }
     }
 
     // --- The camera ----------------------------------------------------------------
 
-    /** The stories tray is an optional overlay, not a new navigation mode. */
+    /**
+     * Called where the tab controller decides whether the camera panel is on and
+     * whether a swipe from the main page may reach it, each time it found that
+     * Home is not the current tab: whether Messages counts as the main page too,
+     * so the tray's "Your story" (+) and the swipe reach the camera from the inbox.
+     */
     public static boolean messagesIsMainPage() {
-        return false;
+        return Config.isStoriesInMessagesShown();
     }
 
     /**

@@ -424,6 +424,9 @@ public final class Settings {
         @Override
         public void cancel() {
             if (closing) return;
+            // Back drops the drafts. The restart listener still fires for what was
+            // written on the spot (a preset, the landing page, a profile), which
+            // is why those mark the restart themselves and the toggles do not.
             Config.clearPendingChanges();
             if (page == null || !isShowing() || !ValueAnimator.areAnimatorsEnabled()) {
                 super.cancel();
@@ -581,6 +584,9 @@ public final class Settings {
 
         Button lock = makeButton(context, "Permanent lock", SURFACE_CONTAINER_HIGH, ON_SURFACE, true);
         lock.setOnClickListener(v -> {
+            // Drafts must not outlive the page: write them, so the lock freezes
+            // what the user just chose and the hiders stop previewing a draft.
+            Config.applyPendingChanges();
             dialog.dismiss();
             confirmHardcore(context);
         });
@@ -611,6 +617,12 @@ public final class Settings {
             "block_instants", "block_notes", "block_suggested", "block_ads", "block_notifications",
     };
 
+    /**
+     * The overview: one connected group per system Feurstagram touches. Content
+     * is what Instagram shows, Layout is where things are and where the app
+     * opens, App is Feurstagram's own behaviour (network privacy, display,
+     * updates). Each row's summary is the section's current state.
+     */
     private static void buildOverview(Context context, LinearLayout column, Pages pages) {
         LinearLayout content = addSection(context, column, "Content");
         int hidden = 0;
@@ -620,33 +632,60 @@ public final class Settings {
         addSectionRow(context, content, "eye_off", "Blocked surfaces",
                 hidden + " of " + SURFACE_KEYS.length + " hidden",
                 () -> pages.open("Blocked surfaces", "Hide parts of Instagram.", Settings::buildSurfaces));
-        addSectionRow(context, content, "layout", "Navigation bar", navSummary(context),
-                () -> pages.open("Navigation bar", "Choose the icons on the bottom bar.", Settings::buildNav));
-        addSectionRow(context, content, "home", "Feed",
-                Config.isFollowingFeedOnly() ? "Following only" : "Recommended",
-                () -> pages.open("Feed", "How the home feed is put together.", Settings::buildFeed));
-        addSectionRow(context, content, "flag", "Landing page", landingLabel(Config.getLandingPage()),
-                () -> pages.open("Landing page", "Where Instagram opens on a cold start.",
-                        Settings::buildLanding));
-        addSectionRow(context, content, "layout", "Default mode",
-                defaultModeLabel(Config.getDefaultMode()),
-                () -> pages.open("Default mode",
-                        "Preset navigation + privacy profiles: Messages/Search/Profile, Messages/Profile, or Home/Messages/Search/Profile.",
-                        Settings::buildDefaultMode));
+        addSectionRow(context, content, "home", "Home feed", feedSummary(),
+                () -> pages.open("Home feed", "How the home feed is put together.", Settings::buildFeed));
+        addSectionRow(context, content, "direct", "Messages", messagesSummary(),
+                () -> pages.open("Messages", "What the Direct inbox shows besides your chats.",
+                        Settings::buildMessages));
         sealGroup(context, content);
 
+        LinearLayout layout = addSection(context, column, "Layout");
+        addSectionRow(context, layout, "layout", "Navigation bar", navSummary(context),
+                () -> pages.open("Navigation bar", "Choose the icons on the bottom bar.", Settings::buildNav));
+        addSectionRow(context, layout, "flag", "Landing page", landingLabel(Config.getLandingPage()),
+                () -> pages.open("Landing page", "Where Instagram opens on a cold start.",
+                        Settings::buildLanding));
+        addSectionRow(context, layout, "sliders", "Presets", presetsSummary(),
+                () -> pages.open("Presets",
+                        "Apply a whole layout at once: a preset bar, or the assistant's suggestion.",
+                        (ctx, col) -> buildPresets(ctx, col, pages)));
+        sealGroup(context, layout);
+
         LinearLayout app = addSection(context, column, "App");
-        addSectionRow(context, app, "layout", "Interface setup",
-                Config.interfaceProfileSummary(detectInterfaceProfile()),
-                () -> pages.open("Interface setup", "Answer a few questions and accept or refuse the suggested settings.",
-                        (ctx, col) -> buildInterfaceSetup(ctx, col, pages)));
+        addSectionRow(context, app, "lock", "Privacy", privacySummary(),
+                () -> pages.open("Privacy", "Cut Instagram's analytics and tracking traffic.",
+                        Settings::buildPrivacy));
         addSectionRow(context, app, "moon", "Display and popups", displaySummary(),
                 () -> pages.open("Display and popups", "How Instagram looks and talks to you.",
                         Settings::buildDisplay));
         addSectionRow(context, app, "download", "Updates",
-                Config.isAutoUpdateEnabled() ? "Automatic check on" : "Automatic check off",
+                "Version " + UpdateChecker.CURRENT_CUSTOM_VERSION_NAME + ", "
+                        + (Config.isAutoUpdateEnabled() ? "automatic check on" : "automatic check off"),
                 () -> pages.open("Updates", "Keep Feurstagram current.", Settings::buildUpdates));
         sealGroup(context, app);
+    }
+
+    private static String feedSummary() {
+        if (Config.isFeedBlocked()) return "Hidden";
+        return Config.isFollowingFeedOnly() ? "Following only" : "Recommended";
+    }
+
+    private static String messagesSummary() {
+        if (!Config.isStoriesInMessagesShown()) return "Chats only";
+        return Config.isStoriesBlocked() ? "Stories tray on, but Stories are blocked" : "Stories tray on";
+    }
+
+    private static String presetsSummary() {
+        String mode = Config.getDefaultMode();
+        if (!"custom".equals(mode)) return defaultModeLabel(mode);
+        String profile = detectInterfaceProfile();
+        return "custom".equals(profile) ? "Custom composition"
+                : Config.interfaceProfileTitle(profile) + " (assistant)";
+    }
+
+    private static String privacySummary() {
+        if (Config.isStrictPrivacyModeEnabled()) return "Very strict";
+        return Config.isPrivacyModeEnabled() ? "Privacy mode on" : "Standard blocking only";
     }
 
     /** Whether a surface is hidden, with that key's own default. */
@@ -730,8 +769,41 @@ public final class Settings {
 
     private static void buildFeed(Context context, LinearLayout column) {
         LinearLayout feed = addGroup(context, column);
+        addRow(context, feed, surfaceLabel("block_feed"), "block_feed", Config.isFeedBlocked());
         addRow(context, feed, "Following feed only", "limit_following_feed", Config.isFollowingFeedOnly());
         sealGroup(context, feed);
+    }
+
+    /** The Direct inbox: the stories tray, next to the blocks that shape the inbox. */
+    private static void buildMessages(Context context, LinearLayout column) {
+        LinearLayout inbox = addGroup(context, column);
+        addRow(context, inbox, "Stories in Messages", "show_stories_in_messages", Config.isStoriesInMessagesShown());
+        addRow(context, inbox, surfaceLabel("block_stories"), "block_stories", Config.isStoriesBlocked());
+        addRow(context, inbox, surfaceLabel("block_notes"), "block_notes", Config.isNotesBlocked());
+        addRow(context, inbox, surfaceLabel("block_instants"), "block_instants", Config.isInstantsBlocked());
+        sealGroup(context, inbox);
+    }
+
+    /** Presets: the three bar presets, then the assistant that suggests one of its profiles. */
+    private static void buildPresets(Context context, LinearLayout column, Pages pages) {
+        LinearLayout mode = addSection(context, column, "Preset bars");
+        buildDefaultModeOptions(context, mode);
+        sealGroup(context, mode);
+
+        LinearLayout assistant = addSection(context, column, "Assistant");
+        addSectionRow(context, assistant, "sliders", "Interface assistant",
+                Config.interfaceProfileSummary(detectInterfaceProfile()),
+                () -> pages.open("Interface setup", "Answer a few questions and accept or refuse the suggested settings.",
+                        (ctx, col) -> buildInterfaceSetup(ctx, col, pages)));
+        sealGroup(context, assistant);
+    }
+
+    private static void buildPrivacy(Context context, LinearLayout column) {
+        LinearLayout privacy = addGroup(context, column);
+        addRow(context, privacy, "Privacy mode", "privacy_mode", Config.isPrivacyModeEnabled());
+        addRow(context, privacy, "Very strict privacy", "strict_privacy_mode", Config.isStrictPrivacyModeEnabled());
+        addRow(context, privacy, surfaceLabel("block_ads"), "block_ads", Config.isAdsBlocked());
+        sealGroup(context, privacy);
     }
 
     private static void buildLanding(Context context, LinearLayout column) {
@@ -740,37 +812,30 @@ public final class Settings {
         sealGroup(context, landing);
     }
 
-    private static void buildDefaultMode(Context context, LinearLayout column) {
-        LinearLayout mode = addGroup(context, column);
-        buildDefaultModeOptions(context, mode);
-        sealGroup(context, mode);
-    }
-
     private static void buildDisplay(Context context, LinearLayout column) {
         LinearLayout display = addGroup(context, column);
-        addRow(context, display, "Privacy mode", "privacy_mode", Config.isPrivacyModeEnabled());
-        addRow(context, display, "Very strict privacy", "strict_privacy_mode", Config.isStrictPrivacyModeEnabled());
         addRow(context, display, "Force dark (disable HDR)", "force_sdr", Config.isForceSdr());
-        addRow(context, display, "Stories in Messages", "show_stories_in_messages", Config.isStoriesInMessagesShown());
         addRow(context, display, "Instagram popups", "hide_toasts", Config.arePopupsHidden());
         sealGroup(context, display);
     }
 
-    private static String detectInterfaceProfile() {
+    /**
+     * The profile the current settings match, or "custom". Mirrors what
+     * {@link Config#applyInterfaceProfile} writes: the two Messages-first
+     * profiles differ by the Search icon, Familiar keeps Home.
+     */
+    static String detectInterfaceProfile() {
         String landing = Config.getLandingPage();
         boolean homeOn = Config.isHomeTabShown();
         boolean searchOn = Config.isNavTabShown("nav_show_search");
         boolean directOn = Config.isNavTabShown("nav_show_direct");
         if ("direct".equals(landing) && !homeOn && directOn) {
-            return "minimal";
+            return searchOn ? "minimal" : "compact";
         }
-        if ("direct".equals(landing) && !homeOn && !searchOn) {
-            return "compact";
-        }
-        if ("home".equals(landing) && homeOn && searchOn) {
+        if ("home".equals(landing) && homeOn && searchOn && !Config.isFeedBlocked()) {
             return "familiar";
         }
-        return "compact";
+        return "custom";
     }
 
     private static void renderInterfacePreview(Context context, TextView preview, String profile) {
@@ -797,6 +862,11 @@ public final class Settings {
     }
 
     private static void buildInterfaceSetup(Context context, LinearLayout column, Pages pages) {
+        if (pages != null) {
+            pages.dialog.onBack = () -> pages.open("Presets",
+                    "Apply a whole layout at once: a preset bar, or the assistant's suggestion.",
+                    (ctx, col) -> buildPresets(ctx, col, pages));
+        }
         addSectionLabel(context, column, "Interface assistant");
 
         TextView intro = new TextView(context);
@@ -813,13 +883,11 @@ public final class Settings {
         longRun.setOnClickListener(v -> launchInterfaceQuiz(context, column, pages, 20, "Detailed path"));
         column.addView(longRun, stackedButtonParams(context, 12));
 
-        Button usePreset = makeButton(context, "Back to preset profiles", SURFACE_CONTAINER_HIGH, ON_SURFACE, true);
+        Button usePreset = makeButton(context, "Back to presets", SURFACE_CONTAINER_HIGH, ON_SURFACE, true);
         usePreset.setOnClickListener(v -> {
             if (pages != null) {
-                pages.showOverview(true);
-            } else {
-                column.removeAllViews();
-                buildInterfaceSetup(context, column, pages);
+                pages.open("Presets", "Apply a whole layout at once: a preset bar, or the assistant's suggestion.",
+                        (ctx, col) -> buildPresets(ctx, col, pages));
             }
         });
         column.addView(usePreset, stackedButtonParams(context, 12));
@@ -857,6 +925,16 @@ public final class Settings {
                 question.setPadding(dp(context, 16), dp(context, 10), dp(context, 16), dp(context, 8));
                 column.addView(question);
 
+                // Built before the options so a pick can enable it: it opens
+                // disabled until the question has an answer.
+                Button next = makeButton(context, current[0] == questions.length - 1 ? "Review the proposal" : "Next question", PRIMARY, ON_PRIMARY, true);
+                Runnable syncNext = () -> {
+                    boolean answered = picks[current[0]] >= 0;
+                    next.setEnabled(answered);
+                    next.setAlpha(answered ? 1f : 0.38f);
+                };
+                syncNext.run();
+
                 LinearLayout choices = addSection(context, column, "Options");
                 final List<RadioButton> marks = new ArrayList<>();
                 for (int i = 0; i < questions[current[0]].options.length; i++) {
@@ -874,11 +952,11 @@ public final class Settings {
                         for (int j = 0; j < marks.size(); j++) {
                             marks.get(j).setChecked(j == index);
                         }
+                        syncNext.run();
                     });
                 }
+                sealGroup(context, choices);
 
-                Button next = makeButton(context, current[0] == questions.length - 1 ? "Review the proposal" : "Next question", PRIMARY, ON_PRIMARY, true);
-                next.setEnabled(picks[current[0]] >= 0);
                 next.setOnClickListener(v -> {
                     if (picks[current[0]] < 0) return;
                     if (current[0] == questions.length - 1) {
@@ -892,15 +970,20 @@ public final class Settings {
                 });
                 column.addView(next, stackedButtonParams(context, 12));
 
-                Button back = makeButton(context, "Back", SURFACE_CONTAINER_HIGH, ON_SURFACE, true);
-                back.setOnClickListener(v -> {
-                    if (pages != null) {
-                        pages.showOverview(true);
+                // One question back, or out to the setup page from the first.
+                Runnable goBack = () -> {
+                    if (current[0] > 0) {
+                        current[0]--;
+                        render[0].run();
                     } else {
                         column.removeAllViews();
                         buildInterfaceSetup(context, column, pages);
                     }
-                });
+                };
+                if (pages != null) pages.dialog.onBack = goBack;
+                Button back = makeButton(context, current[0] > 0 ? "Previous question" : "Back",
+                        SURFACE_CONTAINER_HIGH, ON_SURFACE, true);
+                back.setOnClickListener(v -> goBack.run());
                 column.addView(back, stackedButtonParams(context, 12));
             }
         };
@@ -910,6 +993,11 @@ public final class Settings {
     private static void renderReview(Context context, LinearLayout column, Pages pages, String profile,
                                    List<String> changes, String modeLabel) {
         column.removeAllViews();
+        Runnable refuse = () -> {
+            column.removeAllViews();
+            buildInterfaceSetup(context, column, pages);
+        };
+        if (pages != null) pages.dialog.onBack = refuse;
         addSectionLabel(context, column, "Review and apply");
 
         TextView profileCard = new TextView(context);
@@ -920,33 +1008,23 @@ public final class Settings {
 
         LinearLayout summary = addSection(context, column, "What this will change");
         for (String change : changes) {
-            TextView row = new TextView(context);
-            body(row);
-            row.setText("• " + change);
-            row.setPadding(dp(context, 16), dp(context, 8), dp(context, 16), dp(context, 8));
-            summary.addView(row);
+            makeRow(context, summary, change, null);
         }
+        sealGroup(context, summary);
 
         Button accept = makeButton(context, "Accept and apply", PRIMARY, ON_PRIMARY, true);
         accept.setOnClickListener(v -> {
             Config.applyInterfaceProfile(profile);
             Config.setNeedsRestart();
-            Toast.makeText(context, modeLabel + " applied. Restart Instagram to finish.", Toast.LENGTH_LONG).show();
+            Toast.makeText(context, modeLabel + " applied. Tap Done to restart Instagram.", Toast.LENGTH_LONG).show();
             if (pages != null) {
                 pages.showOverview(true);
             }
         });
         column.addView(accept, stackedButtonParams(context, 12));
 
-        Button reject = makeButton(context, "Refuse and return to the landing page", SURFACE_CONTAINER_HIGH, ON_SURFACE, true);
-        reject.setOnClickListener(v -> {
-            if (pages != null) {
-                pages.showOverview(true);
-            } else {
-                column.removeAllViews();
-                buildInterfaceSetup(context, column, pages);
-            }
-        });
+        Button reject = makeButton(context, "Refuse and keep my settings", SURFACE_CONTAINER_HIGH, ON_SURFACE, true);
+        reject.setOnClickListener(v -> refuse.run());
         column.addView(reject, stackedButtonParams(context, 12));
     }
 
@@ -1057,26 +1135,26 @@ public final class Settings {
     private static List<String> profileChanges(String profile) {
         List<String> changes = new ArrayList<>();
         if ("minimal".equals(profile)) {
-            changes.add("Hide the home feed");
-            changes.add("Hide Explore and Reels");
-            changes.add("Hide Stories, Notes and suggestions");
-            changes.add("Keep Messages as the landing page");
-            changes.add("Use a very compact navigation bar");
+            changes.add("Hide the home feed, Explore and Reels");
+            changes.add("Hide Instants, Notes, suggestions and ads");
+            changes.add("Keep Stories");
+            changes.add("Bar: Search, Messages, Profile (Home hidden)");
+            changes.add("Open on Messages");
             return changes;
         }
         if ("compact".equals(profile)) {
-            changes.add("Hide the feed and a good part of the clutter");
-            changes.add("Keep Search and Messages available");
-            changes.add("Hide Reels, stories and ads more often");
-            changes.add("Keep a balanced, lighter layout");
-            changes.add("Set Messages as the landing page");
+            changes.add("Hide the home feed and Reels, keep Explore");
+            changes.add("Hide Instants, Notes, suggestions and ads");
+            changes.add("Keep Stories");
+            changes.add("Bar: Messages, Profile (Home and Search hidden)");
+            changes.add("Open on Messages");
             return changes;
         }
-        changes.add("Keep the home feed visible");
-        changes.add("Keep Search and the classic bar layout available");
-        changes.add("Hide only the heaviest distractions");
-        changes.add("Keep Instagram familiar and legible");
-        changes.add("Use Home as the default landing page");
+        changes.add("Keep the home feed, Explore and Reels content");
+        changes.add("Hide Instants, Notes, suggestions and ads");
+        changes.add("Keep Stories");
+        changes.add("Bar: Home, Search, Messages, Profile (Reels icon hidden)");
+        changes.add("Open on Home");
         return changes;
     }
 
@@ -1085,6 +1163,13 @@ public final class Settings {
         addRow(context, updates, "Automatic update check", "auto_update", Config.isAutoUpdateEnabled());
         addRow(context, updates, "Early-access beta builds", "beta_updates", Config.isBetaUpdatesEnabled());
         sealGroup(context, updates);
+
+        // What the running version changed, readable at any time: the "What's new"
+        // page only shows itself once, right after the update.
+        Button whatsNew = makeButton(context, "What's new in " + UpdateChecker.CURRENT_CUSTOM_VERSION_NAME,
+                SURFACE_CONTAINER_HIGH, ON_SURFACE, true);
+        whatsNew.setOnClickListener(v -> UpdateChecker.showCurrentNotes(context));
+        column.addView(whatsNew, stackedButtonParams(context, 12));
 
         Button checkUpdate = makeButton(context, "Check for updates", SURFACE_CONTAINER_HIGH, ON_SURFACE, true);
         checkUpdate.setOnClickListener(v -> UpdateChecker.checkNow(context));
@@ -1136,7 +1221,8 @@ public final class Settings {
                                       String summary, Runnable onClick) {
         LinearLayout row = makeRow(context, parent, label, summary);
         Drawable glyph = igIcon(context, ON_SURFACE, "instagram_" + icon + "_pano_outline_24",
-                "instagram_" + icon + "_outline_24");
+                "instagram_" + icon + "_outline_24", "instagram_settings_pano_outline_24",
+                "instagram_settings_outline_24");
         if (glyph != null) {
             ImageView lead = new ImageView(context);
             lead.setImageDrawable(glyph);
@@ -1309,8 +1395,9 @@ public final class Settings {
 
     private static void onDone(Context context) {
         if (context == null) return;
+        // Drafts are written here and only here; the write marks the restart.
         Config.applyPendingChanges();
-        // A pending change restarts straight away (no dialog to back out of).
+        // A change restarts straight away (no dialog to back out of).
         if (Config.isRestartPending()) {
             CacheCleaner.clearAndRestart(context);
             return;
@@ -1573,6 +1660,7 @@ public final class Settings {
         ExpressiveSwitch toggle = new ExpressiveSwitch(context);
         toggle.setChecked(value);
         toggle.setContentDescription(label);
+        final boolean opened = value;
         toggle.setOnCheckedChangeListener((btn, isChecked) -> {
             // Hardcore: a frozen surface cannot be revealed; snap it back to hidden.
             if (Config.isHardcoreMode() && Config.isLockable(key)
@@ -1580,8 +1668,13 @@ public final class Settings {
                 btn.setChecked(!isChecked);
                 return;
             }
-            Config.setPendingBlocked(key, isChecked);
-            Config.setNeedsRestart();
+            // A draft only: Done writes it (and restarts), Back drops it. Back to
+            // the value the page opened with is no change at all.
+            if (isChecked == opened) {
+                Config.clearPendingChange(key);
+            } else {
+                Config.setPendingBlocked(key, isChecked);
+            }
             if (onChanged != null) onChanged.run();
         });
         row.addView(toggle);
@@ -1604,10 +1697,14 @@ public final class Settings {
         if (key.equals("privacy_mode")) return "Block analytics, telemetry and tracking endpoints beyond the normal content filter.";
         if (key.equals("strict_privacy_mode")) return "Apply the stricter privacy filter for telemetry, attribution and tracking domains.";
         if (key.equals("block_ads")) return "Block sponsored ads across Instagram.";
-        if (key.equals("limit_following_feed")) return "Show only accounts you follow (needs the feed unblocked).";
+        if (key.equals("limit_following_feed")) return "Show only accounts you follow (needs the home feed unblocked).";
+        if (key.equals("block_feed")) return "Hide the home feed entirely; the toggle below then has no effect.";
         if (key.equals("hide_toasts")) return "Hide every Instagram popup, including “couldn’t refresh feed”.";
         if (key.equals("force_sdr")) return "Keep blacks deep by stopping Instagram forcing HDR on the UI.";
-        if (key.equals("show_stories_in_messages")) return "Show the story tray at the top of the Messages inbox.";
+        if (key.equals("show_stories_in_messages")) {
+            return "Show the story tray at the top of the Messages inbox, with the story camera "
+                    + "a swipe away. Needs Stories unblocked; forces Instagram's tabbed layout.";
+        }
         if (key.equals("block_friends_lane")) return "Hide the Friends tab and its avatars in the Reels header.";
         if (key.equals("block_notifications")) return "Hide the notifications (heart) button in the feed header.";
         if (key.equals("nav_show_home")) {

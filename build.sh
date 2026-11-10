@@ -190,10 +190,15 @@ if [ -f "$REPORT" ] && command -v python3 >/dev/null 2>&1; then
     python3 - "$REPORT" <<'EOF' || true
 import json, sys
 report = json.load(open(sys.argv[1]))
+# Morphe 2.x lists plain patch names; older CLIs listed objects with a "name".
+def name(patch):
+    return patch if isinstance(patch, str) else patch.get("name")
+def reason(patch):
+    return "" if isinstance(patch, str) else (patch.get("exception") or patch.get("error") or "")
 for patch in report.get("appliedPatches", []):
-    print(f"    ok   {patch.get('name')}")
+    print(f"    ok   {name(patch)}")
 for patch in report.get("failedPatches", []):
-    print(f"    FAIL {patch.get('name')}: {patch.get('exception') or patch.get('error') or ''}")
+    print(f"    FAIL {name(patch)}: {reason(patch)}")
 EOF
 fi
 

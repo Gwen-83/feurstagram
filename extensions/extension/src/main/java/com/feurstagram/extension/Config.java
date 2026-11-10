@@ -4,6 +4,8 @@ import android.content.Context;
 import android.content.SharedPreferences;
 
 import java.util.HashMap;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Runtime configuration backed by SharedPreferences ("feurstagram_prefs").
@@ -23,7 +25,15 @@ public final class Config {
      */
     private static boolean sNeedsRestart;
     private static boolean sApplyingDefaultMode;
-    private static HashMap<String, Boolean> sPendingChanges;
+
+    /**
+     * Draft values of the boolean toggles flipped on the settings page but not
+     * yet confirmed with Done. {@link #getBlocked} reads them first, so the UI
+     * (and the hiders behind it) preview the draft; {@link #applyPendingChanges}
+     * persists them, {@link #clearPendingChanges} drops them (Back). Read from
+     * the network thread too, hence the concurrent map.
+     */
+    private static final Map<String, Boolean> sPendingChanges = new ConcurrentHashMap<>();
 
     /**
      * Snapshot of every block_* toggle captured when the settings page opens.
@@ -52,36 +62,63 @@ public final class Config {
     }
 
     public static boolean getBlocked(String key, boolean defaultValue) {
-        if (sPendingChanges != null && key != null && sPendingChanges.containsKey(key)) {
-            return sPendingChanges.get(key);
-        }
+        if (key == null) return defaultValue;
+        Boolean pending = sPendingChanges.get(key);
+        if (pending != null) return pending;
         SharedPreferences prefs = prefs();
         return prefs == null ? defaultValue : prefs.getBoolean(key, defaultValue);
     }
 
+    /** Stage a toggle without writing it. */
     public static void setPendingBlocked(String key, boolean value) {
         if (key == null) return;
-        if (sPendingChanges == null) sPendingChanges = new HashMap<>();
         sPendingChanges.put(key, value);
     }
 
-    public static void clearPendingChanges() {
-        sPendingChanges = null;
+    /**
+     * Drop one draft: the row went back to the value it opened with, so there is
+     * nothing to write and no reason for Done to restart the app.
+     */
+    public static void clearPendingChange(String key) {
+        if (key != null) sPendingChanges.remove(key);
     }
 
-    public static void applyPendingChanges() {
-        if (sPendingChanges == null || sPendingChanges.isEmpty()) return;
-        SharedPreferences prefs = prefs();
-        if (prefs == null) return;
-        SharedPreferences.Editor editor = prefs.edit();
-        for (String key : sPendingChanges.keySet()) {
-            if (key != null) editor.putBoolean(key, sPendingChanges.get(key));
-        }
-        editor.apply();
+    public static boolean hasPendingChanges() {
+        return !sPendingChanges.isEmpty();
+    }
+
+    public static void clearPendingChanges() {
         sPendingChanges.clear();
     }
 
-    public static void setBlocked(String key, boolean value) {
+    /**
+     * Persist the drafts through {@link #setBlocked}, so the permanent lock and
+     * the preset bookkeeping apply exactly as they do to a direct write. Marks
+     * the app for a restart when at least one toggle was written.
+     *
+     * @return whether anything was written
+     */
+    public static boolean applyPendingChanges() {
+        if (sPendingChanges.isEmpty()) return false;
+        HashMap<String, Boolean> drafts = new HashMap<>(sPendingChanges);
+        sPendingChanges.clear();
+        boolean applied = false;
+        for (Map.Entry<String, Boolean> draft : drafts.entrySet()) {
+            if (setBlocked(draft.getKey(), draft.getValue())) applied = true;
+        }
+        if (applied) sNeedsRestart = true;
+        return applied;
+    }
+
+    /**
+     * Write a toggle now. A persisted write supersedes any draft of the same key,
+     * otherwise a preset applied after a toggle would be undone by Done.
+     *
+     * @return whether the value was written (false when the permanent lock refused it)
+     */
+    public static boolean setBlocked(String key, boolean value) {
+        if (key == null) return false;
+        sPendingChanges.remove(key);
         // Hardcore lock only forbids *revealing* a surface. Hiding one is always
         // allowed so users can still tighten. A surface may be revealed only when
         // it was already visible at the start of the current settings session
@@ -91,14 +128,15 @@ public final class Config {
                 && isLockable(key)
                 && !hidesSurface(key, value)
                 && wasHiddenAtBaseline(key)) {
-            return;
+            return false;
         }
         SharedPreferences prefs = prefs();
-        if (prefs == null) return;
+        if (prefs == null) return false;
         prefs.edit().putBoolean(key, value).apply();
         if (!sApplyingDefaultMode) {
             syncDefaultModeToCustomIfOutsidePresets();
         }
+        return true;
     }
 
     /**
@@ -184,8 +222,13 @@ public final class Config {
      */
     public static boolean isFriendsLaneBlocked() { return getBlocked("block_friends_lane", true); }
     public static boolean isStoriesBlocked()   { return getBlocked("block_stories", false); }
-    /** Whether the stories tray is shown at the top of the Messages inbox. */
-    public static boolean isStoriesInMessagesShown() { return getBlocked("show_stories_in_messages", true); }
+    /**
+     * Whether the stories tray is shown at the top of the Messages inbox. Off by
+     * default: it is opt-in, as it also forces the navigation layout the tray
+     * stands on, loads the Home page even when the app does not start on it, and
+     * reaches the story camera from Messages (see {@link MessagesStories}).
+     */
+    public static boolean isStoriesInMessagesShown() { return getBlocked("show_stories_in_messages", false); }
     public static boolean isInstantsBlocked()  { return getBlocked("block_instants", true); }
     public static boolean isNotesBlocked()     { return getBlocked("block_notes", true); }
     public static boolean isSuggestedBlocked() { return getBlocked("block_suggested", true); }

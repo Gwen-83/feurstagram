@@ -77,14 +77,53 @@ public final class UpdateChecker implements Runnable {
     private static final String REPO = "Gwen-83/feurstagram";
     private static final String STABLE_UPDATE_JSON_URL = "https://pub-8fc93b304f734838871d16cf8dfe2dc5.r2.dev/version.json";
     private static final String BETA_UPDATE_JSON_URL = "https://pub-8fc93b304f734838871d16cf8dfe2dc5.r2.dev/version-beta.json";
-    private static final String LATEST_API = "https://api.github.com/repos/" + REPO + "/releases/latest";
-    private static final String LATEST_PAGE = STABLE_UPDATE_JSON_URL;
-    private static final String RELEASE_BY_TAG = "https://api.github.com/repos/" + REPO + "/releases/tags/";
+    private static final String RELEASES_PAGE = "https://github.com/" + REPO + "/releases";
+    private static final String RELEASES_API = "https://api.github.com/repos/" + REPO + "/releases";
     private static final String USER_AGENT = "Feurstagram-UpdateCheck";
-    private static final String CUSTOM_VERSION_CODE_KEY = "feurstagram_custom_version_code";
-    private static final String CUSTOM_VERSION_NAME_KEY = "feurstagram_custom_version_name";
-    private static final int CURRENT_CUSTOM_VERSION_CODE = 11;
-    private static final String CURRENT_CUSTOM_VERSION_NAME = "1.1.0";
+
+    /**
+     * The Feurstagram release this build is. The build constants are the only
+     * truth about what is installed: a preference written before the install was
+     * confirmed used to say the update was already in, and a build updated any
+     * other way kept offering itself (issue: "Update available" to the version
+     * already running).
+     */
+    static final int CURRENT_CUSTOM_VERSION_CODE = 13;
+    static final String CURRENT_CUSTOM_VERSION_NAME = "1.1.11";
+
+    /**
+     * What this release changed, as shown by "What's new" after the update and by
+     * the Updates page at any time. Embedded so it needs no network and always
+     * describes the build that is running; keep it identical to the
+     * {@code releaseNotes} of version.json, which older installs see in their
+     * "Update available" page.
+     */
+    static final String CURRENT_CUSTOM_RELEASE_NOTES =
+            "# Feurstagram 1.1.11\n"
+            + "\n"
+            + "## Stories dans Messages\n"
+            + "- Le plateau de stories réapparaît en haut de la boîte de réception quand l’option est activée (Display and popups › Stories in Messages).\n"
+            + "- L’option est désormais désactivée par défaut : elle force la disposition à onglets d’Instagram et charge la page Home même si l’app s’ouvre sur Messages.\n"
+            + "- La caméra story est accessible depuis Messages, par le (+) du plateau ou un balayage vers la droite.\n"
+            + "\n"
+            + "## Paramètres\n"
+            + "- Les réglages sont regroupés par système : Content (surfaces, fil, Messages), Layout (barre, page d’ouverture, presets et assistant), App (confidentialité, affichage, mises à jour).\n"
+            + "- Retour annule les réglages non validés sans redémarrer l’app pour rien.\n"
+            + "- Un preset choisi après un interrupteur n’est plus écrasé à la validation.\n"
+            + "- Les interrupteurs validés respectent le verrou permanent.\n"
+            + "- La détection du profil d’interface (Minimal, Compact, Familier, Personnalisé) correspond à ce que chaque profil applique.\n"
+            + "- Le questionnaire Interface setup fonctionne de bout en bout : « Next question » se débloque dès qu’une réponse est choisie, « Previous question » revient en arrière.\n"
+            + "- Nouveau bouton « What’s new in this version » dans la page Updates pour relire ces nouveautés.\n"
+            + "\n"
+            + "## Mises à jour\n"
+            + "- Depuis « Details » d’une mise à jour disponible, la dernière page propose directement « Update ».\n"
+            + "- L’app ne se propose plus elle-même en mise à jour après une installation.\n"
+            + "- Téléchargement uniquement en HTTPS, avec vérification SHA-256 quand l’éditeur la fournit.\n"
+            + "- L’écran « What’s new » s’affiche à chaque nouvelle version Feurstagram, plus seulement quand Instagram change.\n"
+            + "\n"
+            + "## Confidentialité\n"
+            + "- Les chemins d’analytics /logging/ et /api/v1/stats/ sont de nouveau bloqués en permanence.\n"
+            + "- Le mode confidentialité ne bloque plus les chemins trop larges (/data/, /session/) qui pouvaient casser des fonctions.";
 
     /** Action prefix for the per-session PackageInstaller status callback. */
     private static final String INSTALL_ACTION = "com.feurstagram.extension.INSTALL_STATUS";
@@ -190,7 +229,44 @@ public final class UpdateChecker implements Runnable {
     private static boolean hasUsableReleaseMetadata(String body) {
         return body != null && !body.trim().isEmpty()
                 && extractCustomVersionCode(body) > 0
-                && extractCustomApkUrl(body) != null;
+                && extractCustomVersionName(body) != null;
+    }
+
+    /**
+     * Only an APK served over HTTPS is downloaded and handed to the installer:
+     * the URL comes from the remote manifest, and a plaintext one could be
+     * swapped on the way. The manifest URLs themselves are constants.
+     */
+    static boolean isTrustedApkUrl(String url) {
+        if (url == null) return false;
+        String value = url.trim();
+        if (!value.regionMatches(true, 0, "https://", 0, 8)) return false;
+        try {
+            URL parsed = new URL(value);
+            String host = parsed.getHost();
+            return host != null && !host.isEmpty() && parsed.getUserInfo() == null;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    /**
+     * The APK this build downloads: the plain {@code apkUrl}, or {@code apkUrlClone}
+     * for a side-by-side clone (a different package name, which the plain APK
+     * cannot update). A clone with no clone asset gets the release page instead.
+     * Null when the URL is missing or not trusted.
+     */
+    static String apkUrlFor(String json, boolean clone) {
+        String url = clone ? stringField(json, "\"apkUrlClone\"", 0) : extractCustomApkUrl(json);
+        return isTrustedApkUrl(url) ? url.trim() : null;
+    }
+
+    /** Optional SHA-256 of the APK (hex), checked after the download when present. */
+    static String extractCustomSha256(String json) {
+        String value = stringField(json, "\"sha256\"", 0);
+        if (value == null) return null;
+        value = value.trim().toLowerCase(Locale.ROOT);
+        return value.matches("[0-9a-f]{64}") ? value : null;
     }
 
     private static String fetchUpdateJson() throws Exception {
@@ -214,26 +290,25 @@ public final class UpdateChecker implements Runnable {
 
             String versionName = extractCustomVersionName(body);
             int versionCode = extractCustomVersionCode(body);
-            String apkUrl = extractCustomApkUrl(body);
+            String apkUrl = apkUrlFor(body, isCloneBuild());
+            String sha256 = extractCustomSha256(body);
             String notes = extractCustomReleaseNotes(body);
-            if (versionName == null || apkUrl == null || versionCode <= 0) {
+            if (versionName == null || versionCode <= 0) {
                 if (manual) ui.post(() -> toast("Update check failed"));
                 return;
             }
 
-            int installed = installedCustomVersionCode();
-            String installedName = installedCustomVersionName();
-            if (versionCode > installed) {
+            if (versionCode > CURRENT_CUSTOM_VERSION_CODE) {
                 ui.post(() -> {
                     Context target = manual ? context : foregroundActivity.get();
                     if (target instanceof Activity
                             && !((Activity) target).isFinishing() && !((Activity) target).isDestroyed()) {
-                        showPrompt(target, new Release(versionName, notes, apkUrl, -1L),
-                                installedName == null ? "v" + installed : installedName);
+                        showPrompt(target, new Release(versionName, notes, apkUrl, -1L, sha256),
+                                CURRENT_CUSTOM_VERSION_NAME);
                     }
                 });
             } else if (manual) {
-                ui.post(() -> toast("FeurStagram is up to date (" + (installedName == null ? "v" + installed : installedName) + ")"));
+                ui.post(() -> toast("FeurStagram is up to date (" + CURRENT_CUSTOM_VERSION_NAME + ")"));
             }
         } catch (Throwable t) {
             if (manual) ui.post(() -> toast("Update check failed"));
@@ -265,40 +340,6 @@ public final class UpdateChecker implements Runnable {
         Toast.makeText(context, message, Toast.LENGTH_LONG).show();
     }
 
-    private static int installedCustomVersionCode() {
-        Context app = Config.getAppContext();
-        if (app == null) return CURRENT_CUSTOM_VERSION_CODE;
-        int value = app.getSharedPreferences("feurstagram_prefs", Context.MODE_PRIVATE)
-                .getInt(CUSTOM_VERSION_CODE_KEY, 0);
-        if (value <= 0) {
-            storeInstalledCustomVersion(CURRENT_CUSTOM_VERSION_CODE, CURRENT_CUSTOM_VERSION_NAME);
-            return CURRENT_CUSTOM_VERSION_CODE;
-        }
-        return value;
-    }
-
-    private static String installedCustomVersionName() {
-        Context app = Config.getAppContext();
-        if (app == null) return CURRENT_CUSTOM_VERSION_NAME;
-        String value = app.getSharedPreferences("feurstagram_prefs", Context.MODE_PRIVATE)
-                .getString(CUSTOM_VERSION_NAME_KEY, null);
-        if (value == null || value.trim().isEmpty()) {
-            storeInstalledCustomVersion(CURRENT_CUSTOM_VERSION_CODE, CURRENT_CUSTOM_VERSION_NAME);
-            return CURRENT_CUSTOM_VERSION_NAME;
-        }
-        return value;
-    }
-
-    private static void storeInstalledCustomVersion(int code, String name) {
-        Context app = Config.getAppContext();
-        if (app == null || code <= 0 || name == null) return;
-        app.getSharedPreferences("feurstagram_prefs", Context.MODE_PRIVATE)
-                .edit()
-                .putInt(CUSTOM_VERSION_CODE_KEY, code)
-                .putString(CUSTOM_VERSION_NAME_KEY, name)
-                .apply();
-    }
-
     private static int extractCustomVersionCode(String json) {
         if (json == null) return 0;
         int at = json.indexOf("\"versionCode\"");
@@ -328,24 +369,28 @@ public final class UpdateChecker implements Runnable {
         return stringField(json, "\"releaseNotes\"", 0);
     }
 
-    /** True when this is the side-by-side clone package (asset name ends in -clone.apk). */
+    /** True when this is the side-by-side clone package (see the Clone patch). */
     private boolean isCloneBuild() {
         String pkg = context.getPackageName();
-        return pkg != null && pkg.endsWith(".feurstagram");
+        return pkg != null && !"com.instagram.android".equals(pkg);
     }
 
     /** Everything the prompt and the download need about the release on offer. */
     private static final class Release {
         final String tag;
         final String notes;
+        /** Trusted (HTTPS) download URL for this build, or null: no in-app install. */
         final String apkUrl;
         final long size;
+        /** Expected SHA-256 of the APK, hex, or null when the manifest gives none. */
+        final String sha256;
 
-        Release(String tag, String notes, String apkUrl, long size) {
+        Release(String tag, String notes, String apkUrl, long size, String sha256) {
             this.tag = tag;
             this.notes = notes;
             this.apkUrl = apkUrl;
             this.size = size;
+            this.sha256 = sha256;
         }
     }
 
@@ -408,70 +453,6 @@ public final class UpdateChecker implements Runnable {
         return out.toString();
     }
 
-    /**
-     * Pick the download URL of the .apk asset matching this build: the
-     * "-clone.apk" asset for a clone install, the plain ".apk" asset otherwise.
-     * Returns null when no suitable asset is present.
-     */
-    static String extractApkUrl(String json, boolean clone) {
-        if (json == null) return null;
-        List<String> urls = new ArrayList<>();
-        int idx = 0;
-        while (true) {
-            String url = stringField(json, "\"browser_download_url\"", idx);
-            if (url == null) break;
-            urls.add(url);
-            idx = json.indexOf("\"browser_download_url\"", idx) + 1;
-        }
-        for (String url : urls) {
-            if (!url.endsWith(".apk")) continue;
-            boolean cloneAsset = url.endsWith("-clone.apk");
-            if (cloneAsset == clone) return url;
-        }
-        return null;
-    }
-
-    /**
-     * Byte size of the asset this build would download, or -1. Used to show a
-     * total before the first byte arrives; the server's Content-Length wins once
-     * the download starts.
-     */
-    static long extractApkSize(String json, boolean clone) {
-        if (json == null) return -1;
-        int idx = 0;
-        while (true) {
-            int at = json.indexOf("\"browser_download_url\"", idx);
-            if (at < 0) return -1;
-            String url = stringField(json, "\"browser_download_url\"", idx);
-            idx = at + 1;
-            if (url == null || !url.endsWith(".apk")) continue;
-            if (url.endsWith("-clone.apk") != clone) continue;
-            // "size" belongs to the same asset object, and GitHub emits it before
-            // browser_download_url — so search backwards from this asset's start.
-            int assetStart = json.lastIndexOf('{', at);
-            int size = assetStart < 0 ? -1 : json.indexOf("\"size\"", assetStart);
-            if (size < 0 || size > at) return -1;
-            int colon = json.indexOf(':', size);
-            int end = colon;
-            while (end + 1 < json.length() && Character.isDigit(json.charAt(end + 1))) end++;
-            try {
-                return Long.parseLong(json.substring(colon + 1, end + 1).trim());
-            } catch (Throwable t) {
-                return -1;
-            }
-        }
-    }
-
-    /** "v434-0-0-44-74" -> "434.0.0.44.74" so it matches the installed versionName. */
-    static String normalize(String tag) {
-        if (tag == null) return "";
-        String value = tag.trim();
-        if (value.startsWith("v") || value.startsWith("V")) {
-            value = value.substring(1);
-        }
-        return value.replace('-', '.');
-    }
-
     public static final class ReleaseHistoryEntry {
         public final String tag;
         public final String body;
@@ -523,7 +504,7 @@ public final class UpdateChecker implements Runnable {
         new Thread(() -> {
             Handler ui = new Handler(Looper.getMainLooper());
             try {
-                String json = fetch("https://api.github.com/repos/" + REPO + "/releases");
+                String json = fetch(RELEASES_API);
                 final List<ReleaseHistoryEntry> releases = parseReleaseHistory(json);
                 ui.post(() -> showVersionHistoryDialog(context, releases));
             } catch (Throwable t) {
@@ -627,51 +608,6 @@ public final class UpdateChecker implements Runnable {
         return compact.substring(0, 97).trim() + "...";
     }
 
-    /** Installed versionName (Instagram's), e.g. "435.0.0.37.76". "0" on failure. */
-    private String installedVersion() {
-        // A debug build reports an ancient version so the whole update flow can be
-        // exercised against the real release. Always null in a release build.
-        String pretend = DebugBridge.pretendInstalledVersion();
-        if (pretend != null) return pretend;
-        String real = realInstalledVersion(context);
-        return real == null ? "0" : real;
-    }
-
-    /**
-     * The genuine installed versionName, never the debug pretence: "What's new"
-     * looks up a release by this exact tag, so a made-up version would only ever
-     * 404.
-     */
-    private static String realInstalledVersion(Context context) {
-        try {
-            PackageManager pm = context.getPackageManager();
-            return pm.getPackageInfo(context.getPackageName(), 0).versionName;
-        } catch (Throwable t) {
-            return null;
-        }
-    }
-
-    /** True if dotted version `latest` is strictly greater than `installed`. */
-    static boolean isNewer(String latest, String installed) {
-        String[] a = latest.split("\\.");
-        String[] b = installed.split("\\.");
-        int len = Math.max(a.length, b.length);
-        for (int i = 0; i < len; i++) {
-            int x = i < a.length ? parse(a[i]) : 0;
-            int y = i < b.length ? parse(b[i]) : 0;
-            if (x != y) return x > y;
-        }
-        return false;
-    }
-
-    private static int parse(String value) {
-        try {
-            return Integer.parseInt(value.trim());
-        } catch (Throwable t) {
-            return 0;
-        }
-    }
-
     // --- "What's new" after an update -------------------------------------------
 
     /**
@@ -685,39 +621,32 @@ public final class UpdateChecker implements Runnable {
     public static void checkWhatsNew(final Context context) {
         if (context == null || whatsNewChecked) return;
         whatsNewChecked = true;
-        final String installed = realInstalledVersion(context);
-        if (installed == null) return;
+        // Keyed on the Feurstagram version, not Instagram's: a Feurstagram-only
+        // release on the same Instagram base is still news.
+        final String installed = CURRENT_CUSTOM_VERSION_NAME;
         String seen = Config.getLastSeenVersion();
         if (seen == null) {
             Config.setLastSeenVersion(installed);
             return;
         }
         if (seen.equals(installed)) return;
-        new Thread(() -> loadNotes(context, "v" + installed.replace('.', '-'), installed, true),
-                "feurstagram-whatsnew").start();
+        // The notes travel with the build: nothing to fetch. The tab-bar hook runs
+        // while the activity is still laying out, so the page waits a moment.
+        new Handler(Looper.getMainLooper()).postDelayed(() -> {
+            if (context instanceof Activity
+                    && (((Activity) context).isFinishing() || ((Activity) context).isDestroyed())) {
+                return;
+            }
+            Config.setLastSeenVersion(installed);
+            showCurrentNotes(context);
+        }, WHATS_NEW_DELAY_MS);
     }
 
-    /**
-     * Fetch one release's notes by tag and show them.
-     *
-     * @param markSeen record the version afterwards so this only ever runs once.
-     *                 A missing release (a self-built APK, a version never
-     *                 published) counts as done; a network failure does not, so
-     *                 the next launch tries again.
-     */
-    private static void loadNotes(Context context, String tag, String version, boolean markSeen) {
-        Handler ui = new Handler(Looper.getMainLooper());
-        try {
-            String json = fetchUpdateJson();
-            final String notes = extractCustomReleaseNotes(json);
-            if (notes != null) {
-                ui.post(() -> showWhatsNew(context, version, notes, null));
-            }
-            if (markSeen) Config.setLastSeenVersion(version);
-        } catch (java.io.FileNotFoundException missing) {
-            if (markSeen) Config.setLastSeenVersion(version);
-        } catch (Throwable t) {
-        }
+    private static final long WHATS_NEW_DELAY_MS = 800L;
+
+    /** The running release's notes, on demand (the Updates page). */
+    public static void showCurrentNotes(Context context) {
+        showWhatsNew(context, CURRENT_CUSTOM_VERSION_NAME, CURRENT_CUSTOM_RELEASE_NOTES, null, null);
     }
 
     /** Development hook: show the latest release's notes on demand. */
@@ -729,7 +658,7 @@ public final class UpdateChecker implements Runnable {
                 String notes = extractCustomReleaseNotes(json);
                 if (notes == null) return;
                 new Handler(Looper.getMainLooper())
-                        .post(() -> showWhatsNew(context, tag == null ? "" : tag, notes, null));
+                        .post(() -> showWhatsNew(context, tag == null ? "" : tag, notes, null, null));
             } catch (Throwable ignored) {
             }
         }, "feurstagram-whatsnew-debug").start();
@@ -783,11 +712,12 @@ public final class UpdateChecker implements Runnable {
         return "Update";
     }
 
-    private static void showWhatsNew(Context context, String version, String notes) {
-        showWhatsNew(context, version, notes, null);
+    private static void showWhatsNew(Context context, String version, String notes, String apkUrl) {
+        showWhatsNew(context, version, notes, apkUrl, null);
     }
 
-    private static void showWhatsNew(Context context, String version, String notes, String apkUrl) {
+    private static void showWhatsNew(Context context, String version, String notes, String apkUrl,
+                                     String sha256) {
         if (context == null) return;
         final List<String> sections = splitReleaseSections(notes);
         final int[] index = {0};
@@ -819,6 +749,10 @@ public final class UpdateChecker implements Runnable {
                 page.content.addView(body, marginParams(context,
                         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, 12));
 
+                // The action row is two pills at most, so it never cramps a narrow
+                // screen: Previous | Next while reading, then Previous | Update (or
+                // Done) on the last page. Back and a tap outside close the page.
+                boolean last = index[0] == sections.size() - 1;
                 if (sections.size() > 1) {
                     Button previous = Settings.makeButton(context, "Previous", 0, Settings.ON_SURFACE, false);
                     previous.setBackground(Settings.outlined(context, Settings.OUTLINE_VARIANT));
@@ -831,50 +765,39 @@ public final class UpdateChecker implements Runnable {
                         }
                     });
                     page.addAction(previous);
+                } else if (hasUpdateAction) {
+                    Button later = Settings.makeButton(context, "Later", 0, Settings.ON_SURFACE, false);
+                    later.setBackground(Settings.outlined(context, Settings.OUTLINE_VARIANT));
+                    later.setOnClickListener(v -> dialog.dismiss());
+                    page.addAction(later);
+                }
 
-                    Button next = Settings.makeButton(context,
-                            index[0] == sections.size() - 1 ? "Done" : "Next",
-                            Settings.PRIMARY, Settings.ON_PRIMARY, true);
+                if (!last) {
+                    Button next = Settings.makeButton(context, "Next", Settings.PRIMARY, Settings.ON_PRIMARY, true);
                     next.setOnClickListener(v -> {
-                        if (index[0] < sections.size() - 1) {
-                            index[0]++;
-                            refresh[0].run();
-                        } else {
-                            dialog.dismiss();
-                        }
+                        index[0]++;
+                        refresh[0].run();
                     });
                     page.addAction(next);
-
-                    if (index[0] == sections.size() - 1 && hasUpdateAction) {
-                        Button update = Settings.makeButton(context, primaryAction, Settings.PRIMARY, Settings.ON_PRIMARY, true);
-                        update.setOnClickListener(v -> {
-                            dialog.dismiss();
-                            if (!canRequestInstall(context)) {
-                                requestInstallPermission(context);
-                                Toast.makeText(context, "Allow installing apps, then tap Update again.", Toast.LENGTH_LONG).show();
-                                return;
-                            }
-                            Updater.start(context, new Release(version, notes, apkUrl, -1L));
-                        });
-                        page.addAction(update);
-                    }
+                } else if (hasUpdateAction) {
+                    Button update = Settings.makeButton(context, primaryAction, Settings.PRIMARY, Settings.ON_PRIMARY, true);
+                    update.setOnClickListener(v -> {
+                        // The page stays up while the install permission is granted,
+                        // so "tap Update again" has an Update to tap.
+                        if (!canRequestInstall(context)) {
+                            requestInstallPermission(context);
+                            Toast.makeText(context, "Allow installing apps, then tap Update again.", Toast.LENGTH_LONG).show();
+                            return;
+                        }
+                        dialog.dismiss();
+                        Updater.start(context, new Release(version, notes, apkUrl, -1L, sha256));
+                    });
+                    page.addAction(update);
                 } else {
-                    Button done = Settings.makeButton(context, "Got it", Settings.PRIMARY, Settings.ON_PRIMARY, true);
+                    Button done = Settings.makeButton(context, sections.size() > 1 ? "Done" : "Got it",
+                            Settings.PRIMARY, Settings.ON_PRIMARY, true);
                     done.setOnClickListener(v -> dialog.dismiss());
                     page.addAction(done);
-                    if (hasUpdateAction) {
-                        Button update = Settings.makeButton(context, primaryAction, Settings.PRIMARY, Settings.ON_PRIMARY, true);
-                        update.setOnClickListener(v -> {
-                            dialog.dismiss();
-                            if (!canRequestInstall(context)) {
-                                requestInstallPermission(context);
-                                Toast.makeText(context, "Allow installing apps, then tap Update again.", Toast.LENGTH_LONG).show();
-                                return;
-                            }
-                            Updater.start(context, new Release(version, notes, apkUrl, -1L));
-                        });
-                        page.addAction(update);
-                    }
                 }
             }
         };
@@ -930,7 +853,9 @@ public final class UpdateChecker implements Runnable {
                     Settings.ON_SURFACE, true);
             details.setOnClickListener(v -> {
                 dialog.dismiss();
-                if (release.notes != null) showWhatsNew(context, release.tag, release.notes, release.apkUrl);
+                if (release.notes != null) {
+                    showWhatsNew(context, release.tag, release.notes, release.apkUrl, release.sha256);
+                }
             });
             page.addAction(details);
 
@@ -1332,10 +1257,15 @@ public final class UpdateChecker implements Runnable {
                     throw new IllegalStateException("truncated download");
                 }
 
+                if (release.sha256 != null) {
+                    setStatus("Verifying download…");
+                    String actual = sha256Hex(dest);
+                    if (!release.sha256.equals(actual)) {
+                        throw new IllegalStateException("checksum mismatch");
+                    }
+                }
+
                 setStatus("Preparing installation…");
-                String manifest = fetchUpdateJson();
-                storeInstalledCustomVersion(extractCustomVersionCode(manifest),
-                        extractCustomVersionName(manifest));
                 stage(dest);
             } catch (Throwable t) {
                 if (dest != null) dest.delete();
@@ -1422,6 +1352,21 @@ public final class UpdateChecker implements Runnable {
                     }
                 }
             } catch (Throwable ignored) {
+            }
+        }
+
+        /** Hex SHA-256 of a file, or null if it cannot be read. */
+        private static String sha256Hex(File file) {
+            try (InputStream in = new FileInputStream(file)) {
+                java.security.MessageDigest digest = java.security.MessageDigest.getInstance("SHA-256");
+                byte[] buffer = new byte[131072];
+                int n;
+                while ((n = in.read(buffer)) > 0) digest.update(buffer, 0, n);
+                StringBuilder hex = new StringBuilder();
+                for (byte b : digest.digest()) hex.append(String.format(Locale.US, "%02x", b));
+                return hex.toString();
+            } catch (Throwable t) {
+                return null;
             }
         }
 
@@ -1529,7 +1474,7 @@ public final class UpdateChecker implements Runnable {
 
     private static void openReleasePage(Context context) {
         try {
-            Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(currentUpdateJsonUrl()));
+            Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(RELEASES_PAGE));
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             context.startActivity(intent);
         } catch (Throwable t) {

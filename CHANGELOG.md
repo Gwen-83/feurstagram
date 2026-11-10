@@ -24,6 +24,7 @@ Tous les changements notables de Feurstagram sont documentés ici.
 - Les stories réapparaissent dans Messages quand l’option est activée (les hooks de chargement de la page Home et de disposition avaient été neutralisés).
 - Retour depuis les paramètres annule les toggles non validés sans redémarrer l’app pour rien ; un preset choisi après un toggle n’est plus écrasé par ce toggle à la validation ; les toggles validés passent par le verrou permanent.
 - La détection du profil d’interface (Minimal / Compact / Familier / Personnalisé) correspond à ce que chaque profil applique ; le récapitulatif ne prétend plus masquer les stories.
+- Vérification de mise à jour : avec « Early-access beta builds » activé et aucun manifeste bêta en ligne (404), la vérification échouait en silence ; elle retombe sur le manifeste stable. Le manifeste est demandé avec un paramètre anti-cache et le résultat de la comparaison est journalisé (`adb logcat -s FeurUpdate`).
 - L’app ne se propose plus elle-même en mise à jour après une installation ; « What’s new » se déclenche sur un changement de version Feurstagram, pas seulement d’Instagram.
 
 ## [1.1.0] - 2026-11-10

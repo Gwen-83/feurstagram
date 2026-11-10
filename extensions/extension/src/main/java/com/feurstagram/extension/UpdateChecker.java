@@ -269,18 +269,26 @@ public final class UpdateChecker implements Runnable {
         return value.matches("[0-9a-f]{64}") ? value : null;
     }
 
+    /**
+     * The manifest: the beta one when beta builds are allowed, else the stable
+     * one. A beta manifest that is missing (404: no beta is out), unreachable or
+     * unusable falls back to the stable one rather than failing the whole check,
+     * which used to leave "Early-access beta builds" users without any update.
+     */
     private static String fetchUpdateJson() throws Exception {
         String preferred = currentUpdateJsonUrl();
-        String body = fetch(preferred);
-        if (hasUsableReleaseMetadata(body)) return body;
-
-        if (!STABLE_UPDATE_JSON_URL.equals(preferred)) {
-            String stable = fetch(STABLE_UPDATE_JSON_URL);
-            if (hasUsableReleaseMetadata(stable)) return stable;
+        if (STABLE_UPDATE_JSON_URL.equals(preferred)) return fetch(preferred);
+        try {
+            String body = fetch(preferred);
+            if (hasUsableReleaseMetadata(body)) return body;
+        } catch (Exception beta) {
+            Log.i(LOG_TAG, "beta manifest unavailable, using stable: " + beta);
         }
-
-        return body;
+        return fetch(STABLE_UPDATE_JSON_URL);
     }
+
+    /** Logcat tag of the update flow: {@code adb logcat -s FeurUpdate}. */
+    private static final String LOG_TAG = "FeurUpdate";
 
     @Override
     public void run() {
@@ -294,9 +302,13 @@ public final class UpdateChecker implements Runnable {
             String sha256 = extractCustomSha256(body);
             String notes = extractCustomReleaseNotes(body);
             if (versionName == null || versionCode <= 0) {
+                Log.w(LOG_TAG, "manifest unusable: " + (body == null ? "null" : body.substring(0, Math.min(120, body.length()))));
                 if (manual) ui.post(() -> toast("Update check failed"));
                 return;
             }
+            Log.i(LOG_TAG, "remote " + versionName + " (" + versionCode + "), installed "
+                    + CURRENT_CUSTOM_VERSION_NAME + " (" + CURRENT_CUSTOM_VERSION_CODE + ")"
+                    + (apkUrl == null ? ", no installable asset" : ""));
 
             if (versionCode > CURRENT_CUSTOM_VERSION_CODE) {
                 ui.post(() -> {
@@ -308,10 +320,13 @@ public final class UpdateChecker implements Runnable {
                     }
                 });
             } else if (manual) {
-                ui.post(() -> toast("FeurStagram is up to date (" + CURRENT_CUSTOM_VERSION_NAME + ")"));
+                final String remote = versionName;
+                ui.post(() -> toast("FeurStagram is up to date (" + CURRENT_CUSTOM_VERSION_NAME
+                        + ", server offers " + remote + ")"));
             }
         } catch (Throwable t) {
-            if (manual) ui.post(() -> toast("Update check failed"));
+            Log.w(LOG_TAG, "update check failed", t);
+            if (manual) ui.post(() -> toast("Update check failed: " + t.getClass().getSimpleName()));
         } finally {
             if (!manual) {
                 automaticCheckRunning.set(false);
@@ -321,7 +336,8 @@ public final class UpdateChecker implements Runnable {
     }
 
     private static String fetch(String url) throws Exception {
-        HttpURLConnection connection = (HttpURLConnection) new URL(url).openConnection();
+        String fresh = url + (url.indexOf('?') < 0 ? "?" : "&") + "t=" + System.currentTimeMillis();
+        HttpURLConnection connection = (HttpURLConnection) new URL(fresh).openConnection();
         connection.setRequestProperty("User-Agent", USER_AGENT);
         connection.setRequestProperty("Accept", "application/vnd.github+json");
         connection.setUseCaches(false);

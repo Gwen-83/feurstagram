@@ -22,3 +22,9 @@ kotlin {
         freeCompilerArgs.add("-Xcontext-parameters")
     }
 }
+
+// Same sources, same archive: no file timestamps, a stable entry order.
+tasks.withType<AbstractArchiveTask>().configureEach {
+    isPreserveFileTimestamps = false
+    isReproducibleFileOrder = true
+}

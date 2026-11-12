@@ -120,6 +120,13 @@ public final class Focus {
         String describe() {
             return daysLabel(days) + ", " + clock(start) + "–" + clock(end);
         }
+
+        /** Whether the window runs at this minute of the day, on at least one of its days. */
+        boolean covers(int minute) {
+            if (start < end) return minute >= start && minute < end;
+            if (start > end) return minute >= start || minute < end;
+            return true;
+        }
     }
 
     static final int WEEKDAYS = 0x1F;
@@ -279,6 +286,113 @@ public final class Focus {
         invalidate();
     }
 
+    // --- Pause -----------------------------------------------------------------
+
+    /*
+     * The opposite of a session: the user's own blocks step aside for a while
+     * (a Reel someone sent, an event on the feed) and come back on their own,
+     * without touching the settings. It can be stopped any time, since stopping
+     * only tightens. Focus still hides its surfaces during a pause, and the
+     * permanent lock refuses it outright: a pause is loosening.
+     */
+
+    static final String KEY_PAUSE_UNTIL = "pause_until";
+    static final int[] PAUSE_MINUTES = {15, 30, 60};
+
+    /** Wall time the pause ends, or 0. */
+    static long pauseEnd() {
+        SharedPreferences prefs = Config.prefs();
+        long until = prefs == null ? 0 : prefs.getLong(KEY_PAUSE_UNTIL, 0);
+        return until > sClock.wallMillis() ? until : 0;
+    }
+
+    /** Pause the user's blocks for {@code minutes}. Refused under the permanent lock. */
+    static boolean startPause(int minutes) {
+        SharedPreferences prefs = Config.prefs();
+        if (minutes <= 0 || prefs == null || Config.isHardcoreMode()) return false;
+        prefs.edit().putLong(KEY_PAUSE_UNTIL, sClock.wallMillis() + minutes * 60_000L).apply();
+        invalidate();
+        return true;
+    }
+
+    static void stopPause() {
+        SharedPreferences prefs = Config.prefs();
+        if (prefs != null) prefs.edit().remove(KEY_PAUSE_UNTIL).apply();
+        invalidate();
+    }
+
+    /** A pause runs, and the permanent lock (enabled since, maybe) does not void it. */
+    static boolean isPaused() {
+        refresh();
+        return sPausedUntil > 0 && !Config.isHardcoreMode();
+    }
+
+    /** Whether a pause shows this key's surface right now (focus is checked first). */
+    static boolean pauseReveals(String key) {
+        return key != null && key.startsWith("block_") && isPaused();
+    }
+
+    // --- When Instagram is opened, for the schedule suggestion -------------------
+
+    /*
+     * Launches per hour of the day, kept on the phone only. With a clear habit
+     * (an hour Instagram keeps being opened at) the Focus page offers a window
+     * around it; nothing else reads these counts.
+     */
+
+    static final String KEY_LAUNCH_HOURS = "launch_hours";
+    private static final int MIN_LAUNCHES = 14;
+    private static final int MIN_PEAK = 4;
+
+    static int[] launchHours() {
+        int[] hours = new int[24];
+        SharedPreferences prefs = Config.prefs();
+        String raw = prefs == null ? null : prefs.getString(KEY_LAUNCH_HOURS, null);
+        if (raw == null) return hours;
+        String[] parts = raw.split(",");
+        for (int i = 0; i < 24 && i < parts.length; i++) {
+            try {
+                hours[i] = Math.max(0, Integer.parseInt(parts[i].trim()));
+            } catch (NumberFormatException ignored) {
+                // a damaged count reads as zero
+            }
+        }
+        return hours;
+    }
+
+    /** Count one launch at the current hour. */
+    static void noteLaunch() {
+        SharedPreferences prefs = Config.prefs();
+        if (prefs == null) return;
+        int[] hours = launchHours();
+        hours[dayAndMinute(sClock.wallMillis())[1] / 60]++;
+        StringBuilder out = new StringBuilder();
+        for (int i = 0; i < 24; i++) {
+            if (i > 0) out.append(',');
+            out.append(hours[i]);
+        }
+        prefs.edit().putString(KEY_LAUNCH_HOURS, out.toString()).apply();
+    }
+
+    /**
+     * A daily two-hour window starting at the hour Instagram is opened most, or
+     * null: too few launches yet, no clear peak, or a window already covers it.
+     */
+    static Window suggestedWindow() {
+        int[] hours = launchHours();
+        int total = 0;
+        int peak = 0;
+        for (int i = 0; i < 24; i++) {
+            total += hours[i];
+            if (hours[i] > hours[peak]) peak = i;
+        }
+        if (total < MIN_LAUNCHES || hours[peak] < MIN_PEAK) return null;
+        for (Window window : windows()) {
+            if (window.covers(peak * 60 + 30)) return null;
+        }
+        return new Window(EVERY_DAY, peak * 60, ((peak + 2) % 24) * 60);
+    }
+
     // --- Profile --------------------------------------------------------------
 
     static Set<String> profile() {
@@ -317,6 +431,7 @@ public final class Focus {
     private static volatile long sCheckedAt = Long.MIN_VALUE;
     private static volatile long sActiveUntil;
     private static volatile Set<String> sForced = Collections.emptySet();
+    private static volatile long sPausedUntil;
 
     static void invalidate() {
         sCheckedAt = Long.MIN_VALUE;
@@ -330,19 +445,23 @@ public final class Focus {
         } catch (Throwable t) {
             sActiveUntil = 0;
             sForced = Collections.emptySet();
+            sPausedUntil = 0;
             return;
         }
         if (sCheckedAt != Long.MIN_VALUE && now - sCheckedAt < CACHE_MS && now >= sCheckedAt) return;
         long until = 0;
+        long paused = 0;
         Set<String> forced = Collections.emptySet();
         try {
             until = Math.max(sessionEnd(), windowEnd(windows(), sClock.wallMillis()));
             if (until > 0) forced = Collections.unmodifiableSet(profile());
+            paused = pauseEnd();
         } catch (Throwable ignored) {
-            // no store (outside the app): focus is off
+            // no store (outside the app): focus and pause are off
         }
         sActiveUntil = until;
         sForced = forced;
+        sPausedUntil = paused;
         sCheckedAt = now;
     }
 
@@ -370,7 +489,16 @@ public final class Focus {
 
     /** "Until 14:30" or "Until Mon 09:00". */
     static String untilLabel() {
-        long until = activeUntil();
+        return untilLabel(activeUntil());
+    }
+
+    /** "until 14:30" for the running pause. */
+    static String pauseLabel() {
+        refresh();
+        return untilLabel(sPausedUntil);
+    }
+
+    private static String untilLabel(long until) {
         if (until <= 0) return "Off";
         Calendar end = Calendar.getInstance();
         end.setTimeInMillis(until);
@@ -388,6 +516,7 @@ public final class Focus {
     /** One line for the settings overview. */
     static String summary() {
         if (isActive()) return "On, " + untilLabel();
+        if (isPaused()) return "Filters paused " + pauseLabel();
         List<Window> windows = windows();
         if (windows.isEmpty()) return "Off";
         return windows.size() == 1 ? "Scheduled: " + windows.get(0).describe()

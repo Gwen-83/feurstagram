@@ -20,6 +20,12 @@ jobs:
           distribution: temurin
           java-version: "21"
 
+      # The release tooling is only run before a release: at least keep it parseable.
+      - name: Release scripts parse
+        run: |
+          bash -n scripts/release-check.sh
+          bash -n build.sh
+
       - name: Unit tests and patch compilation
         env:
           # The patcher comes from GitHub Packages. GITHUB_TOKEN can read public

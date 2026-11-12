@@ -145,6 +145,28 @@ page draws the bar's icons in Instagram's live order and redraws them as the swi
 move. A toggle whose target does not exist in this Instagram build (451 has no Create
 tab) is shown disabled.
 
+### What a row says
+
+The supporting line of a toggle row says, by what weighs most, and each kind in its own
+words so they are never confused:
+
+1. **Restriction**: frozen by the permanent lock, or hidden by a running focus (the row is
+   disabled and says until when).
+2. **Compatibility**: « Not available on this Instagram: … » when a view it needs is gone.
+3. **Conflict**: « No effect right now: … » when another setting voids it (the feed is
+   hidden). Updated live as the other switch moves.
+4. Otherwise what it does, prefixed « Experimental. » for the settings of
+   `Registry.EXPERIMENTAL`.
+
+Done lists the pending changes before restarting; « Keep editing » keeps the page.
+
+### Accessibility
+
+A row holding a switch or a radio button is announced as that control, with its state and
+the row's texts, and takes keyboard focus once (the control itself is not focusable).
+Page titles and section labels are headings. Messages say what to do, not only what went
+wrong.
+
 ### Icons
 
 There is still no `res/`, but Instagram ships its own icon set, so Feurstagram borrows

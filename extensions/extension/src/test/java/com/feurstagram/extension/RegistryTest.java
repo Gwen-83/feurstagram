@@ -40,6 +40,7 @@ public class RegistryTest {
         out.put("block_suggested_stories", Config.isSuggestedStoriesBlocked());
         out.put("block_ads", Config.isAdsBlocked());
         out.put("block_ads_feed", Config.isAdsInFeedBlocked());
+        out.put("block_promotions", Config.isPromotionsBlocked());
         out.put("block_notifications", Config.isNotificationsButtonBlocked());
         out.put("limit_following_feed", Config.isFollowingFeedOnly());
         out.put("show_stories_in_messages", Config.isStoriesInMessagesShown());
@@ -84,6 +85,21 @@ public class RegistryTest {
         Config.setBlocked("block_ads_feed", true);
         assertEquals(true, Config.isAdsInFeedBlocked());
         assertEquals(false, Config.isAdsBlocked());
+    }
+
+    @Test
+    public void experimentalSettingsAreRegistered() {
+        for (String key : Registry.EXPERIMENTAL) assertNotNull(key, Registry.find(key));
+        assertTrue(Registry.isExperimental("show_stories_in_messages"));
+        assertEquals(false, Registry.isExperimental("block_feed"));
+    }
+
+    @Test
+    public void promotionsFollowAdsUntilSet() {
+        Config.setBlocked("block_ads", false);
+        assertEquals(false, Config.isPromotionsBlocked());
+        Config.setBlocked("block_promotions", true);
+        assertEquals(true, Config.isPromotionsBlocked());
     }
 
     @Test

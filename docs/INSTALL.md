@@ -40,7 +40,24 @@ If you want to keep official Instagram installed, use the clone APK instead.
 
 ### A feature is broken
 
-Check the latest issues and releases. Instagram updates may break patches.
+Open Settings › App › **Diagnostics**: it says what does not work on your Instagram and
+what to do. **Copy report** and paste it in an issue. Instagram updates may break
+patches.
+
+### Going back to an earlier version
+
+Android refuses to install an older version over a newer one, so going back means
+uninstalling first, which erases the settings and signs you out:
+
+1. Settings › App › Backup › **Copy settings** (or Share), and keep the text.
+2. Pick the version in Settings › Updates › **Version history**, or in
+   [`release-history.json`](../release-history.json), which lists every published APK
+   with its SHA-256. Check the file: `sha256sum feurstagram.apk`.
+3. Uninstall, install the older APK, sign in.
+4. Settings › App › Backup: paste and **Review and import**.
+
+The release notes of each version say what can break and how to go back
+(« Ce qui peut casser », « Revenir en arrière »).
 
 ### You lose app data after reinstalling
 

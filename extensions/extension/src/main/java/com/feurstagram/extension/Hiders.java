@@ -72,6 +72,11 @@ public final class Hiders {
      */
     private static final java.util.Map<String, Integer> ID_CACHE = new java.util.concurrent.ConcurrentHashMap<>();
 
+    /** Drop the resolved ids, so the next lookups (and Diagnostics) ask Instagram again. */
+    static void forgetIds() {
+        ID_CACHE.clear();
+    }
+
     static int resolveId(Context context, String name) {
         if (context == null || name == null) return 0;
         Integer cached = ID_CACHE.get(name);
@@ -341,9 +346,27 @@ public final class Hiders {
                 int id = resolveId(context, name);
                 if (id == 0) continue;
                 View view = searchRoot.findViewById(id);
-                if (view != null) view.setVisibility(visibility);
+                if (view == null) continue;
+                // Structure check before hiding: a target that now wraps the tab bar
+                // is not the small view this hider was written for (Instagram moved
+                // the name onto a container). Hiding it would blank the screen, so
+                // it is left alone and reported instead.
+                if (hidden && view.getVisibility() == View.VISIBLE && isAncestor(view, root)) {
+                    Health.refused(Registry.label(key) + " (" + name + ")",
+                            "this view now holds the navigation bar; hiding it would blank the screen.");
+                    continue;
+                }
+                view.setVisibility(visibility);
             }
         }
+    }
+
+    /** Whether {@code view} is {@code child} or one of its parents. */
+    static boolean isAncestor(View view, View child) {
+        for (Object cursor = child; cursor instanceof View; cursor = ((View) cursor).getParent()) {
+            if (cursor == view) return true;
+        }
+        return false;
     }
 
     /**

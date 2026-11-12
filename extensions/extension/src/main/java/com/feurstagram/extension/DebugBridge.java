@@ -291,7 +291,7 @@ public final class DebugBridge {
             out.append("tab_bar not found\n");
         }
 
-        View pager = root.findViewById(Hiders.resolveId(context, "swipeable_tab_view_pager"));
+        View pager = root.findViewById(Hiders.resolveId(context, Ids.TAB_PAGER));
         if (pager == null) {
             out.append("pager not found\n");
         } else {

@@ -29,7 +29,7 @@ import java.util.Map;
  *       ({@link #guard}) so a reshaped screen never takes Instagram down.</li>
  * </ul>
  *
- * The Compatibility page shows all of it, and its report can be copied for an
+ * The Diagnostics page shows all of it, and its report can be copied for an
  * issue: Instagram and Feurstagram versions, build commit, every check.
  */
 public final class Health {
@@ -71,6 +71,16 @@ public final class Health {
     private static final boolean[] SEEN = new boolean[Hook.values().length];
     private static final Map<String, Integer> FAILURES = Collections.synchronizedMap(new LinkedHashMap<>());
     private static final List<String> DISABLED = Collections.synchronizedList(new ArrayList<>());
+    private static final Map<String, String> REFUSED = Collections.synchronizedMap(new LinkedHashMap<>());
+
+    /**
+     * A hider found its view but did not touch it, because the view no longer
+     * looks like the one it was written for (see {@link Hiders}). Kept once per
+     * hider, for the Diagnostics page.
+     */
+    static void refused(String where, String why) {
+        REFUSED.putIfAbsent(where, why);
+    }
 
     /** Called by every hook on each call: a single array write. */
     public static void seen(Hook hook) {
@@ -118,22 +128,57 @@ public final class Health {
         };
     }
 
+    /** Whether a hider was switched off after errors: only a restart brings it back. */
+    static boolean hasDisabled() {
+        return !DISABLED.isEmpty();
+    }
+
     // --- The report -----------------------------------------------------------
 
     enum Level { OK, INFO, WARNING, ERROR }
 
-    /** One line of the Compatibility page. */
+    /** One line of the Diagnostics page. */
     static final class Check {
         final Level level;
         final String label;
         final String detail;
+        /** What the user can do about it, or null when there is nothing to do. */
+        final String fix;
 
         Check(Level level, String label, String detail) {
+            this(level, label, detail, null);
+        }
+
+        Check(Level level, String label, String detail, String fix) {
             this.level = level;
             this.label = label;
             this.detail = detail;
+            this.fix = fix;
         }
     }
+
+    /** How this release stands with an Instagram build, from compatibility.json. */
+    enum Status {
+        TESTED("Tested"),
+        PARTIAL("Partially compatible"),
+        UNTESTED("Not tested");
+
+        final String label;
+
+        Status(String label) {
+            this.label = label;
+        }
+    }
+
+    static Status status(String version) {
+        if (!isTestedInstagram(version)) return Status.UNTESTED;
+        for (String partial : BuildConfig.PARTIAL_INSTAGRAM.split(",")) {
+            if (partial.trim().equals(version)) return Status.PARTIAL;
+        }
+        return Status.TESTED;
+    }
+
+    private static final String SEND_REPORT = "Send the diagnostics report in an issue so the patch can be updated.";
 
     /** The running Instagram's versionName, or null. */
     static String instagramVersion(Context context) {
@@ -168,22 +213,40 @@ public final class Health {
     static List<Check> checks(Context context) {
         List<Check> out = new ArrayList<>();
         String instagram = context == null ? null : instagramVersion(context);
-        if (instagram != null && !isTestedInstagram(instagram)) {
+        Status status = status(instagram);
+        if (instagram != null && status == Status.UNTESTED) {
             out.add(new Check(Level.WARNING, "Instagram " + instagram,
                     "Not one of the builds this release was checked against ("
                             + BuildConfig.TESTED_INSTAGRAM.replace(",", ", ")
-                            + "). Most features usually keep working; the checks below say which do."));
+                            + "). Most features usually keep working; the checks below say which do.",
+                    "If something looks off, install the Feurstagram build made for your Instagram, "
+                            + "or wait for one."));
+        } else if (instagram != null && status == Status.PARTIAL) {
+            out.add(new Check(Level.WARNING, "Instagram " + instagram,
+                    "Checked with this release, with some features known to be off (listed below).",
+                    null));
         }
 
         for (Ids.Entry entry : missingResources(context)) {
             out.add(new Check(entry.critical ? Level.ERROR : Level.WARNING, entry.feature,
-                    "Instagram no longer has the view \"" + entry.name + "\": this feature is off."));
+                    "Instagram no longer has the view \"" + entry.name + "\": this feature is off.",
+                    entry.critical ? "Feurstagram needs an update for this Instagram. " + SEND_REPORT
+                            : "Everything else keeps working. " + SEND_REPORT));
+        }
+
+        synchronized (REFUSED) {
+            for (Map.Entry<String, String> refused : REFUSED.entrySet()) {
+                out.add(new Check(Level.WARNING, refused.getKey(), "Not applied: " + refused.getValue(),
+                        "Instagram changed this screen, so Feurstagram leaves it alone rather than hide "
+                                + "the wrong thing. " + SEND_REPORT));
+            }
         }
 
         synchronized (DISABLED) {
             for (String name : DISABLED) {
                 out.add(new Check(Level.ERROR, name,
-                        "Turned off after repeated errors on this Instagram build."));
+                        "Turned off after repeated errors on this Instagram build.",
+                        "Restart Instagram to try it again. If it is turned off again, " + SEND_REPORT));
             }
         }
         synchronized (FAILURES) {
@@ -196,7 +259,8 @@ public final class Health {
 
         if (Block.trayEntryTypeGetter().isEmpty()) {
             out.add(new Check(Level.WARNING, Hook.STORY_TRAY.label,
-                    "Not patched into this build: suggested accounts stay in the story tray."));
+                    "Not patched into this build: suggested accounts stay in the story tray.",
+                    SEND_REPORT));
         }
 
         long elapsed = System.currentTimeMillis() - STARTED_AT;
@@ -205,7 +269,8 @@ public final class Health {
                 out.add(new Check(Level.OK, hook.label, "Active"));
             } else if (hook.expectedAtLaunch && elapsed > LAUNCH_GRACE_MS) {
                 out.add(new Check(Level.ERROR, hook.label,
-                        "Never called since launch: the patch did not apply to this build."));
+                        "Never called since launch: the patch did not apply to this build.",
+                        "Install the Feurstagram build made for this Instagram version. " + SEND_REPORT));
             } else {
                 out.add(new Check(Level.INFO, hook.label,
                         "Not used yet this session (open the screen it acts on to check it)."));
@@ -226,37 +291,121 @@ public final class Health {
     /** Plain-text report, for an issue or a message. */
     static String report(Context context) {
         StringBuilder out = new StringBuilder();
-        out.append("Feurstagram compatibility report\n");
+        out.append("Feurstagram diagnostics report\n");
         out.append("Feurstagram: ").append(UpdateChecker.CURRENT_CUSTOM_VERSION_NAME)
                 .append(" (").append(UpdateChecker.CURRENT_CUSTOM_VERSION_CODE).append(")\n");
         out.append("Build: ").append(BuildConfig.GIT_COMMIT).append(", ").append(BuildConfig.COMMIT_DATE).append('\n');
         String instagram = context == null ? null : instagramVersion(context);
         out.append("Instagram: ").append(instagram == null ? "unknown" : instagram)
-                .append(isTestedInstagram(instagram) ? " (tested)" : " (not tested)").append('\n');
+                .append(" (").append(status(instagram).label.toLowerCase(java.util.Locale.ROOT)).append(")\n");
         out.append("Package: ").append(context == null ? "unknown" : context.getPackageName()).append('\n');
         out.append("Android: ").append(android.os.Build.VERSION.RELEASE)
                 .append(" (API ").append(android.os.Build.VERSION.SDK_INT).append(")\n");
         out.append("Uptime: ").append((System.currentTimeMillis() - STARTED_AT) / 1000).append(" s\n\n");
+
+        out.append("Checks\n");
         for (Check check : checks(context)) {
             out.append('[').append(check.level).append("] ").append(check.label)
                     .append(": ").append(check.detail).append('\n');
+            if (check.fix != null) out.append("    What to do: ").append(check.fix).append('\n');
+        }
+
+        out.append("\nIn force\n");
+        out.append("Hidden now: ").append(hiddenNow().isEmpty() ? "nothing" : String.join(", ", hiddenNow()))
+                .append('\n');
+        out.append("Focus: ").append(Focus.isActive() ? "on, " + Focus.untilLabel() : "off").append('\n');
+        out.append("Pause: ").append(Focus.isPaused() ? "on, " + Focus.pauseLabel() : "off").append('\n');
+        out.append("Permanent lock: ").append(Config.isHardcoreMode() ? "on" : "off").append('\n');
+        out.append("Privacy: ").append(Config.isStrictPrivacyModeEnabled() ? "very strict"
+                : Config.isPrivacyModeEnabled() ? "privacy mode" : "standard").append('\n');
+
+        out.append("\nNetwork this session\n");
+        for (Block.Reason reason : Block.Reason.values()) {
+            out.append(reason.label).append(": ").append(Block.blockedCount(reason)).append(" blocked\n");
+        }
+        out.append("Tracking-like requests let through: ").append(Block.letThroughCount()).append('\n');
+        for (String path : Block.letThroughPaths()) out.append("    ").append(path).append('\n');
+
+        List<String> history = history();
+        if (!history.isEmpty()) {
+            out.append("\nRecent changes\n");
+            for (String line : history) out.append(line).append('\n');
         }
         return out.toString();
     }
 
+    /** Labels of the surfaces hidden right now: settings, focus and pause together. */
+    static List<String> hiddenNow() {
+        List<String> out = new ArrayList<>();
+        for (Registry.Toggle toggle : Registry.TOGGLES) {
+            if (!toggle.isSurface()) continue;
+            boolean value = toggle.key.startsWith("nav_show_") ? Config.isNavTabShown(toggle.key)
+                    : Config.getBlocked(toggle.key, Config.getConfigured(toggle.key));
+            if (Config.hidesSurface(toggle.key, value)) out.add(toggle.label);
+        }
+        return out;
+    }
+
+    // --- What was applied and refused ---------------------------------------------
+
+    static final String KEY_HISTORY = "history";
+    static final int MAX_HISTORY = 15;
+
+    /**
+     * Note something the user applied (Done, a preset, an import, focus, a
+     * pause), and what the permanent lock refused, newest first. Kept on the
+     * phone; the Diagnostics page and its report show it.
+     */
+    static void record(String line) {
+        try {
+            android.content.SharedPreferences prefs = Config.prefs();
+            if (prefs == null || line == null) return;
+            String stamp = new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.US)
+                    .format(new java.util.Date(Focus.sClock.wallMillis()));
+            List<Object> lines = new ArrayList<>();
+            lines.add(stamp + "  " + line);
+            for (String old : history()) {
+                if (lines.size() >= MAX_HISTORY) break;
+                lines.add(old);
+            }
+            prefs.edit().putString(KEY_HISTORY, Json.write(lines)).apply();
+        } catch (Throwable t) {
+            // a history is never worth a crash
+        }
+    }
+
+    static List<String> history() {
+        List<String> out = new ArrayList<>();
+        android.content.SharedPreferences prefs = Config.prefs();
+        String raw = prefs == null ? null : prefs.getString(KEY_HISTORY, null);
+        if (raw == null) return out;
+        try {
+            Object parsed = Json.parse(raw);
+            if (parsed instanceof List) {
+                for (Object line : (List<?>) parsed) if (line instanceof String) out.add((String) line);
+            }
+        } catch (Json.ParseException ignored) {
+            // a damaged history reads as empty
+        }
+        return out;
+    }
+
     /**
      * Once per Instagram version: the first launch on a build this release was
-     * not checked against says so, pointing at the Compatibility page.
+     * not checked against, or only partly, says so, pointing at Diagnostics.
      */
     static void noteInstagramVersion(Context context) {
         try {
             String version = instagramVersion(context);
             if (version == null || version.equals(Config.getLastInstagramVersion())) return;
             Config.setLastInstagramVersion(version);
-            if (!isTestedInstagram(version)) {
+            Status status = status(version);
+            if (status != Status.TESTED) {
                 android.widget.Toast.makeText(context,
-                        "Feurstagram has not been tested with Instagram " + version
-                                + ". See Settings › Compatibility if something looks off.",
+                        (status == Status.PARTIAL
+                                ? "Some Feurstagram features are off on Instagram " + version
+                                : "Feurstagram has not been tested with Instagram " + version)
+                                + ". See Settings › Diagnostics.",
                         android.widget.Toast.LENGTH_LONG).show();
             }
         } catch (Throwable t) {

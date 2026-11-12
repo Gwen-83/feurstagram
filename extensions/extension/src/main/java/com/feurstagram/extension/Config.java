@@ -67,11 +67,13 @@ public final class Config {
 
     /**
      * The effective value of a toggle: what the app applies right now. A running
-     * focus session or window hides its surfaces whatever the toggle says.
+     * focus session or window hides its surfaces whatever the toggle says; a
+     * pause shows the rest of them until it ends. Focus wins over a pause.
      */
     public static boolean getBlocked(String key, boolean defaultValue) {
         if (key == null) return defaultValue;
         if (Focus.forces(key)) return true;
+        if (Focus.pauseReveals(key)) return false;
         return getConfigured(key, defaultValue);
     }
 
@@ -150,6 +152,33 @@ public final class Config {
         return !sPendingChanges.isEmpty();
     }
 
+    /**
+     * One line per draft, as the settings page names it ("Reels: Shown →
+     * Hidden"), so Done can say what it is about to write.
+     */
+    static java.util.List<String> describePendingChanges() {
+        java.util.List<String> out = new java.util.ArrayList<>();
+        for (Map.Entry<String, Boolean> draft : new HashMap<>(sPendingChanges).entrySet()) {
+            String key = draft.getKey();
+            boolean stored = storedValue(key);
+            // A key toggled away and back on two pages leaves a draft equal to what is written.
+            if (stored == draft.getValue()) continue;
+            out.add(Registry.label(key) + ": " + Registry.describe(key, stored)
+                    + " → " + Registry.describe(key, draft.getValue()));
+        }
+        java.util.Collections.sort(out);
+        return out;
+    }
+
+    /** What is written for a toggle, drafts ignored; an unset finer toggle follows its parent. */
+    private static boolean storedValue(String key) {
+        Registry.Toggle toggle = Registry.find(key);
+        boolean fallback = toggle == null ? false
+                : toggle.parent != null ? storedValue(toggle.parent) : toggle.defaultValue;
+        SharedPreferences prefs = prefs();
+        return prefs == null ? fallback : prefs.getBoolean(key, fallback);
+    }
+
     public static void clearPendingChanges() {
         sPendingChanges.clear();
     }
@@ -163,13 +192,23 @@ public final class Config {
      */
     public static boolean applyPendingChanges() {
         if (sPendingChanges.isEmpty()) return false;
+        java.util.List<String> lines = describePendingChanges();
         HashMap<String, Boolean> drafts = new HashMap<>(sPendingChanges);
         sPendingChanges.clear();
         boolean applied = false;
+        java.util.List<String> refused = new java.util.ArrayList<>();
         for (Map.Entry<String, Boolean> draft : drafts.entrySet()) {
-            if (setBlocked(draft.getKey(), draft.getValue())) applied = true;
+            if (setBlocked(draft.getKey(), draft.getValue())) {
+                applied = true;
+            } else {
+                refused.add(Registry.label(draft.getKey()));
+            }
         }
         if (applied) sNeedsRestart = true;
+        if (!lines.isEmpty() || !refused.isEmpty()) {
+            Health.record("Saved: " + (lines.isEmpty() ? "nothing" : String.join(", ", lines))
+                    + (refused.isEmpty() ? "" : ". Refused by the permanent lock: " + String.join(", ", refused)));
+        }
         return applied;
     }
 
@@ -306,6 +345,13 @@ public final class Config {
     /** Sponsored posts and ad units of the home feed; follows Ads until set. */
     public static boolean isAdsInFeedBlocked() {
         return getBlocked("block_ads_feed", getConfigured("block_ads"));
+    }
+    /**
+     * Instagram's own promotions ("Boost this post", "Try this feature"),
+     * fetched in batches by its QuickPromotion client; follows Ads until set.
+     */
+    public static boolean isPromotionsBlocked() {
+        return getBlocked("block_promotions", getConfigured("block_ads"));
     }
     /**
      * Whether the stories tray is shown at the top of the Messages inbox. Off by

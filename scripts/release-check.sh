@@ -20,8 +20,9 @@
 #    build/release/release-manifest.json: versions, git commit, input and output
 #    hashes, certificate, patches.
 #
-# --write-version-json puts the new APK's SHA-256 into version.json; without it
-# a mismatch is reported, since the manifest must describe the uploaded file.
+# --write-version-json puts the new APK's SHA-256 into version.json and records the
+# artifact in release-history.json; without it a mismatch is reported, since the
+# manifest must describe the uploaded file.
 set -euo pipefail
 
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -73,7 +74,7 @@ MISSING_JSON="$(python3 - "$DIR/extensions/extension/src/main/java/com/feurstagr
 import json, re, sys
 source = open(sys.argv[1], encoding="utf-8").read()
 names = dict(re.findall(r'static final String ([A-Z_]+) = "([a-z0-9_]+)";', source))
-critical = set(re.findall(r'new Entry\(([A-Z_]+), "[^"]*", true\)', source))
+critical = set(re.findall(r'new Entry\(([A-Z_]+), "[^"]*", true\b', source))
 present = set(open(sys.argv[2]).read().split())
 missing = [{"name": names[c], "critical": c in critical} for c in names if names[c] not in present]
 print(json.dumps(missing))
@@ -96,6 +97,20 @@ python3 - "$DIR/compatibility.json" "$INSTAGRAM" "$FEUR_NAME" "$MISSING_JSON" "$
 import json, sys, datetime
 path, instagram, feur, missing, failed = sys.argv[1], sys.argv[2], sys.argv[3], json.loads(sys.argv[4]), sys.argv[5] == "1"
 data = json.load(open(path, encoding="utf-8"))
+# A major compatibility change, said loudly: view ids that the previous reference
+# build had and this one lost, or a status that got worse.
+previous = next((e for e in reversed(data["tested"]) if e.get("instagram") != instagram), None)
+status = "broken" if failed else ("partial" if missing else "ok")
+if previous is not None:
+    rank = {"ok": 0, "partial": 1, "broken": 2}
+    lost = sorted(set(m["name"] for m in missing) - set(previous.get("missingResources") or []))
+    worse = rank.get(status, 2) > rank.get(previous.get("status"), 0)
+    if lost:
+        print(f"  warn MAJOR compatibility change since Instagram {previous['instagram']}: lost {', '.join(lost)}")
+    if worse:
+        print(f"  warn MAJOR compatibility change: status {previous.get('status')} -> {status}")
+    if lost or worse:
+        print("  warn say it in the changelog, under \"Ce qui peut casser\"")
 entry = next((e for e in data["tested"] if e.get("instagram") == instagram), None)
 if entry is None:
     entry = {"instagram": instagram, "notes": "Patches apply; not yet tested on a device."}
@@ -106,7 +121,7 @@ else:
 entry["feurstagram"] = feur
 entry["date"] = datetime.date.today().isoformat()
 entry["missingResources"] = [m["name"] for m in missing]
-entry["status"] = "broken" if failed else ("partial" if missing else "ok")
+entry["status"] = status
 json.dump(data, open(path, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
 open(path, "a").write("\n")
 EOF
@@ -193,6 +208,25 @@ d = {k: d[k] for k in order if k in d} | {k: v for k, v in d.items() if k not in
 open(sys.argv[2], "w", encoding="utf-8").write(json.dumps(d, ensure_ascii=False, indent=2) + "\n")
 EOF
         ok "$MANIFEST sha256 updated"
+        # The published artifacts, one line each, kept in the repository: what
+        # to reinstall (and check against) to go back to an earlier version.
+        python3 - "$DIR/release-history.json" "$OUTDIR/release-manifest.json" "$([ "$BETA" -eq 1 ] && echo beta || echo stable)" <<'EOF'
+import json, os, sys
+path, manifest, channel = sys.argv[1], json.load(open(sys.argv[2])), sys.argv[3]
+history = json.load(open(path, encoding="utf-8")) if os.path.exists(path) else []
+history = [h for h in history if not (h.get("feurstagram") == manifest["feurstagram"] and h.get("channel") == channel)]
+history.insert(0, {
+    "feurstagram": manifest["feurstagram"],
+    "versionCode": manifest["versionCode"],
+    "channel": channel,
+    "instagram": manifest["instagram"],
+    "sha256": manifest["sha256"],
+    "gitCommit": manifest["gitCommit"],
+    "builtAt": manifest["builtAt"],
+})
+open(path, "w", encoding="utf-8").write(json.dumps(history, ensure_ascii=False, indent=2) + "\n")
+EOF
+        ok "release-history.json updated"
     else
         warn "$MANIFEST sha256 differs from this build (rerun with --write-version-json before publishing)"
     fi

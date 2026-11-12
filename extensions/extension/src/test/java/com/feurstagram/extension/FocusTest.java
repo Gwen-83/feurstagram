@@ -174,4 +174,51 @@ public class FocusTest {
         assertTrue(Config.lockReason("block_feed").startsWith("Hidden by focus"));
         assertEquals(null, Config.lockReason("block_stories"));
     }
+
+    @Test
+    public void aPauseShowsTheUsersBlocksUntilItEnds() {
+        assertTrue(Config.isReelsBlocked());
+        assertTrue(Focus.startPause(15));
+        assertFalse(Config.isReelsBlocked());
+        assertFalse(Config.isAdsBlocked());
+        // Only content blocks: the icons and the app settings stay as set.
+        assertFalse(Config.isReelsTabShown());
+        assertTrue(Config.arePopupsHidden());
+        // The settings themselves are untouched.
+        assertTrue(Config.getConfigured("block_reels"));
+        clock.advance(16 * 60_000L);
+        assertTrue(Config.isReelsBlocked());
+    }
+
+    @Test
+    public void focusWinsOverAPauseAndAPauseCanStopEarly() {
+        Focus.startSession(30);
+        Focus.startPause(15);
+        assertTrue(Config.isFeedBlocked());   // in the focus profile
+        assertFalse(Config.isNotesBlocked()); // not in it: the pause shows it
+        Focus.stopPause();
+        assertTrue(Config.isNotesBlocked());
+    }
+
+    @Test
+    public void thePermanentLockRefusesAPause() {
+        Config.enableHardcoreMode();
+        assertFalse(Focus.startPause(15));
+        assertTrue(Config.isReelsBlocked());
+    }
+
+    @Test
+    public void aClearLaunchHabitSuggestsAWindowOnce() {
+        assertEquals(null, Focus.suggestedWindow());
+        clock.wall = at(11, 21, 10);
+        for (int i = 0; i < 10; i++) Focus.noteLaunch();
+        clock.wall = at(11, 8, 0);
+        for (int i = 0; i < 4; i++) Focus.noteLaunch();
+        Focus.Window suggested = Focus.suggestedWindow();
+        assertEquals(21 * 60, suggested.start);
+        assertEquals(23 * 60, suggested.end);
+        assertEquals(Focus.EVERY_DAY, suggested.days);
+        assertTrue(Focus.addWindow(suggested));
+        assertEquals(null, Focus.suggestedWindow());
+    }
 }

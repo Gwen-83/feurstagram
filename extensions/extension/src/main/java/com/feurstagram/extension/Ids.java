@@ -8,7 +8,7 @@ package com.feurstagram.extension;
  * names, which is why everything here is looked up by name. A name that no
  * longer resolves is the clearest sign a new Instagram build changed its
  * structure: {@link Health} resolves this whole table at launch and lists the
- * misses on the Compatibility page, and {@code scripts/release-check.sh} checks
+ * misses on the Diagnostics page, and {@code scripts/release-check.sh} checks
  * the same names against an APK before it is released.
  */
 final class Ids {
@@ -50,37 +50,40 @@ final class Ids {
         final String feature;
         /** Without it Feurstagram cannot open its settings or hide tabs at all. */
         final boolean critical;
+        /** The setting that stops working without it, or null; its row says so. */
+        final String key;
 
-        Entry(String name, String feature, boolean critical) {
+        Entry(String name, String feature, boolean critical, String key) {
             this.name = name;
             this.feature = feature;
             this.critical = critical;
+            this.key = key;
         }
     }
 
     static final Entry[] ALL = {
-            new Entry(TAB_BAR, "Settings entry point, navigation bar", true),
-            new Entry(TAB_HOME, "Settings entry point (long-press Home)", true),
-            new Entry(SIDE_RAIL, "Large screens: side navigation rail", false),
-            new Entry(TAB_SEARCH, "Navigation bar: Search icon", false),
-            new Entry(TAB_REELS, "Navigation bar: Reels icon", false),
-            new Entry(TAB_CREATE, "Navigation bar: Create icon", false),
-            new Entry(TAB_DIRECT, "Navigation bar: Messages icon", false),
-            new Entry(TAB_PROFILE, "Navigation bar: Profile icon", false),
-            new Entry(TAB_PAGER, "Swipes skip hidden tabs", false),
-            new Entry(NOTES_TRAY, "Notes tray (view form)", false),
-            new Entry(INSTANTS_ENTRY, "Instants entry point", false),
-            new Entry(INSTANTS_PREVIEW, "Instants preview in Messages", false),
-            new Entry(FEED_HEADER_BUTTONS, "Notifications button", false),
-            new Entry(NOTIFICATION_BUTTON, "Notifications button", false),
-            new Entry(NOTIFICATIONS_RAIL_TAB, "Notifications button (large screens)", false),
-            new Entry(REELS_ACTION_BAR, "Friends in Reels", false),
-            new Entry(REELS_TABS, "Friends in Reels", false),
-            new Entry(STORIES_TRAY, "Stories in Messages: the tray", false),
-            new Entry(INBOX_LIST, "Stories in Messages: the inbox list", false),
-            new Entry(INBOX_ACTION_BAR, "Stories in Messages: notifications button", false),
-            new Entry(INBOX_END_BUTTONS, "Stories in Messages: notifications button", false),
-            new Entry(INBOX_START_BUTTONS, "Stories in Messages: header layout", false),
-            new Entry(FEED_ACTION_BAR, "Stories in Messages: notifications button", false),
+            new Entry(TAB_BAR, "Settings entry point, navigation bar", true, null),
+            new Entry(TAB_HOME, "Settings entry point (long-press Home)", true, "nav_show_home"),
+            new Entry(SIDE_RAIL, "Large screens: side navigation rail", false, null),
+            new Entry(TAB_SEARCH, "Navigation bar: Search icon", false, "nav_show_search"),
+            new Entry(TAB_REELS, "Navigation bar: Reels icon", false, "nav_show_reels"),
+            new Entry(TAB_CREATE, "Navigation bar: Create icon", false, "nav_show_create"),
+            new Entry(TAB_DIRECT, "Navigation bar: Messages icon", false, "nav_show_direct"),
+            new Entry(TAB_PROFILE, "Navigation bar: Profile icon", false, "nav_show_profile"),
+            new Entry(TAB_PAGER, "Swipes skip hidden tabs", false, null),
+            new Entry(NOTES_TRAY, "Notes tray (view form)", false, "block_notes"),
+            new Entry(INSTANTS_ENTRY, "Instants entry point", false, "block_instants"),
+            new Entry(INSTANTS_PREVIEW, "Instants preview in Messages", false, "block_instants"),
+            new Entry(FEED_HEADER_BUTTONS, "Notifications button", false, "block_notifications"),
+            new Entry(NOTIFICATION_BUTTON, "Notifications button", false, "block_notifications"),
+            new Entry(NOTIFICATIONS_RAIL_TAB, "Notifications button (large screens)", false, null),
+            new Entry(REELS_ACTION_BAR, "Friends in Reels", false, "block_friends_lane"),
+            new Entry(REELS_TABS, "Friends in Reels", false, "block_friends_lane"),
+            new Entry(STORIES_TRAY, "Stories in Messages: the tray", false, "show_stories_in_messages"),
+            new Entry(INBOX_LIST, "Stories in Messages: the inbox list", false, "show_stories_in_messages"),
+            new Entry(INBOX_ACTION_BAR, "Stories in Messages: notifications button", false, null),
+            new Entry(INBOX_END_BUTTONS, "Stories in Messages: notifications button", false, null),
+            new Entry(INBOX_START_BUTTONS, "Stories in Messages: header layout", false, null),
+            new Entry(FEED_ACTION_BAR, "Stories in Messages: notifications button", false, null),
     };
 }

@@ -155,7 +155,8 @@ final class Presets {
         dm.put("nav_show_profile", true);
         dm.put(Registry.LANDING_PAGE, "direct");
         out.add(new Preset("Messages and Stories only",
-                "Opens on Messages with your friends' stories on top; nothing else to scroll.", dm));
+                "For work or study: opens on Messages with your friends' stories on top; nothing else to scroll.",
+                dm));
 
         Map<String, Object> healthy = new LinkedHashMap<>();
         healthy.put("block_feed", true);
@@ -175,7 +176,8 @@ final class Presets {
         healthy.put("nav_show_profile", true);
         healthy.put(Registry.LANDING_PAGE, "home");
         out.add(new Preset("Healthy social",
-                "No algorithmic feed, Reels or Explore; stories, messages and search stay.", healthy));
+                "For family and friends: no algorithmic feed, Reels or Explore; stories, messages and search stay.",
+                healthy));
 
         Map<String, Object> clean = new LinkedHashMap<>();
         clean.put("block_feed", false);
@@ -191,16 +193,39 @@ final class Presets {
         clean.put("nav_show_reels", false);
         clean.put(Registry.LANDING_PAGE, "home");
         out.add(new Preset("Clean feed only",
-                "The feed of the people you follow, without ads, suggestions, Reels or Explore.", clean));
+                "For a quiet evening: the feed of the people you follow, without ads, suggestions, Reels or Explore.",
+                clean));
 
         Map<String, Object> privacy = new LinkedHashMap<>();
         privacy.put("privacy_mode", true);
         privacy.put("strict_privacy_mode", true);
         privacy.put("block_ads", true);
         privacy.put("block_ads_feed", true);
+        privacy.put("block_promotions", true);
         privacy.put("hide_toasts", true);
         out.add(new Preset("Privacy first",
                 "Cuts analytics, tracking and ads; leaves what you see otherwise untouched.", privacy));
+
+        // The strictest set short of the permanent lock, and undone like any
+        // preset: apply another one.
+        Map<String, Object> strict = new LinkedHashMap<>();
+        for (String key : new String[]{"block_feed", "block_explore", "block_reels", "block_friends_lane",
+                "block_stories", "block_instants", "block_notes", "block_suggested", "block_suggested_feed",
+                "block_suggested_stories", "block_ads", "block_ads_feed", "block_promotions",
+                "block_notifications"}) {
+            strict.put(key, true);
+        }
+        strict.put("show_stories_in_messages", false);
+        strict.put("nav_show_home", false);
+        strict.put("nav_show_search", false);
+        strict.put("nav_show_reels", false);
+        strict.put("nav_show_create", false);
+        strict.put("nav_show_direct", true);
+        strict.put("nav_show_profile", true);
+        strict.put(Registry.LANDING_PAGE, "direct");
+        out.add(new Preset("Anti-obsession",
+                "Messages and your profile, nothing else: no stories, notes or notifications button. "
+                        + "Undo it any time with another preset.", strict));
         return out;
     }
 
@@ -289,6 +314,25 @@ final class Presets {
         return Json.write(doc);
     }
 
+    /**
+     * One saved preset as an export holding no settings: importing it adds the
+     * preset to My presets without applying it.
+     */
+    static String exportPreset(Preset preset) {
+        Map<String, Object> doc = new LinkedHashMap<>();
+        doc.put("format", FORMAT);
+        doc.put("schema", (long) SCHEMA);
+        doc.put("feurstagram", UpdateChecker.CURRENT_CUSTOM_VERSION_NAME);
+        doc.put("values", new LinkedHashMap<String, Object>());
+        Map<String, Object> item = new LinkedHashMap<>();
+        item.put("name", preset.name);
+        item.put("values", preset.values);
+        List<Object> presets = new ArrayList<>();
+        presets.add(item);
+        doc.put("presets", presets);
+        return Json.write(doc);
+    }
+
     private static List<Object> userPresetsAsJson() {
         List<Object> list = new ArrayList<>();
         for (Preset preset : userPresets()) {
@@ -328,17 +372,23 @@ final class Presets {
         try {
             parsed = Json.parse(text == null ? "" : text.trim());
         } catch (Json.ParseException e) {
-            throw new ImportException("This is not a Feurstagram export (not valid JSON).");
+            throw new ImportException("This text isn't a Feurstagram export. On the other phone, use "
+                    + "Backup › Copy settings, then paste all of it here.");
         }
-        if (!(parsed instanceof Map)) throw new ImportException("This is not a Feurstagram export.");
+        if (!(parsed instanceof Map) || !FORMAT.equals(((Map<?, ?>) parsed).get("format"))) {
+            throw new ImportException("This is valid text, but not a Feurstagram export. Copy it again "
+                    + "from Backup › Copy settings.");
+        }
         Map<?, ?> doc = (Map<?, ?>) parsed;
-        if (!FORMAT.equals(doc.get("format"))) throw new ImportException("This is not a Feurstagram export.");
         Object schema = doc.get("schema");
         if (!(schema instanceof Long) || (Long) schema > SCHEMA) {
-            throw new ImportException("This export comes from a newer Feurstagram. Update first.");
+            throw new ImportException("This export comes from a newer Feurstagram. Update this one "
+                    + "(Updates › Check for updates), then import again.");
         }
         Object values = doc.get("values");
-        if (!(values instanceof Map)) throw new ImportException("The export holds no settings.");
+        if (!(values instanceof Map)) {
+            throw new ImportException("The export is cut short: its settings are missing. Copy all of it again.");
+        }
 
         List<String> profile = new ArrayList<>();
         List<String> windows = new ArrayList<>();

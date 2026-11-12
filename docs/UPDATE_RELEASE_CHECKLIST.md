@@ -56,6 +56,8 @@ Le script vérifie la version d’Instagram et ses identifiants de vues, met à 
 
 Pour une préversion (nom en `-beta.N`), ajouter `--beta` : le script vérifie `version-beta.json` au lieu de `version.json` et produit `feurstagram-beta.apk`, à uploader sous ce nom pour ne jamais écraser l’APK stable. Seuls les utilisateurs ayant activé « Early-access beta builds » la voient. Le `versionCode` d’une bêta doit dépasser celui de la stable, et la stable suivante doit dépasser celui de la bêta.
 
+Avec `--write-version-json`, il ajoute aussi l’artefact à `release-history.json` (version, canal, Instagram, SHA-256, commit, date) : c’est l’historique fiable des APK publiés, celui qu’on suit pour revenir en arrière. Si des identifiants de vues disparaissent par rapport à la version d’Instagram précédente, ou si le statut se dégrade, il affiche « MAJOR compatibility change » : le reporter dans le changelog sous « Ce qui peut casser ».
+
 Il s’arrête sur « NOT releasable » au moindre échec. Committer avant de lancer le script pour que le build soit traçable (le commit est inscrit dans l’APK et dans le manifeste). Voir aussi [COMPATIBILITY.md](COMPATIBILITY.md).
 
 Les étapes ci-dessous restent la référence de ce que le script vérifie.
@@ -146,6 +148,7 @@ Format attendu :
   ```
 
 - `apkUrlClone` : URL (HTTPS) de l’APK construite avec le patch `Clone`. Une installation clone (autre nom de package) ne peut pas être mise à jour avec l’APK standard ; sans ce champ, elle ne propose pas d’installation directe.
+- `minSupportedVersionCode` : le plus ancien `versionCode` encore supporté. Une installation plus ancienne voit « Update required » et un message qui explique que sa version ne suit plus Instagram, au lieu d’un simple « Update available ». À ne renseigner que si les anciennes versions sont réellement cassées (changement côté serveurs Instagram, patch devenu dangereux).
 
 Important :
 
@@ -273,6 +276,9 @@ Il est prudent de tester un cas de mise à jour réelle avec une version plus r�
 Avant de dire qu’une version est “prête” :
 
 - [ ] `scripts/release-check.sh` termine sur « Releasable »
+- [ ] aucun « MAJOR compatibility change » non expliqué dans le changelog
+- [ ] les notes suivent `.github/RELEASE_TEMPLATE.md` : « Ce qui change », « Ce qui peut casser », « Revenir en arrière »
+- [ ] `release-history.json` contient la nouvelle version (commité avec `version.json`)
 - [ ] `CURRENT_CUSTOM_VERSION_CODE` a été incrémenté
 - [ ] `CURRENT_CUSTOM_VERSION_NAME` a été mis à jour
 - [ ] `CURRENT_CUSTOM_RELEASE_NOTES` contient les mêmes notes que `releaseNotes` de `version.json`

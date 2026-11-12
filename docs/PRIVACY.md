@@ -6,6 +6,14 @@ Feurstagram is designed to remove distracting and intrusive parts of Instagram.
 
 Feurstagram itself does not collect analytics, credentials, personal data, or usage data.
 
+Two things are kept **on the phone only**, never sent anywhere:
+
+- how many times Instagram was opened at each hour of the day (24 counters), so the
+  Focus page can suggest a window around the hour you open it most;
+- the last 15 changes you applied in the settings, shown in Diagnostics.
+
+Clearing the app's data erases both.
+
 The GitHub Pages site does not load third-party analytics scripts.
 
 ## Credentials
@@ -18,7 +26,21 @@ Authentication is handled by Instagram inside the app.
 
 Feurstagram may block or modify some Instagram app behavior depending on the active patches.
 
-Where possible, patches related to ads, telemetry, or network behavior should be documented. The README documents the current blocked network paths.
+Settings › Privacy › **What is blocked** lists every blocked path, by level, and how many
+requests each category blocked since Instagram started:
+
+| Level | Setting | What it adds |
+|---|---|---|
+| 1 | always | analytics, "seen" receipts, commerce, and the content you chose to hide |
+| 2 | Privacy mode | telemetry, metrics, tracking and attribution paths |
+| 3 | Very strict privacy | Meta client events, performance logging (may cost Instagram some performance data) |
+
+The same card counts **tracking-like requests let through**: requests whose path looks
+like tracking (`logging`, `telemetry`, `metrics`…) and that no list caught. A few of
+their paths are shown, numeric ids masked. They are how tracking that moved to a new
+endpoint shows up; the Diagnostics report includes them.
+
+The lists themselves are at the top of `Block.java`.
 
 ## Third parties
 

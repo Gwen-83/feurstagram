@@ -1,0 +1,11 @@
+[
+  {
+    "feurstagram": "1.2.3",
+    "versionCode": 18,
+    "channel": "stable",
+    "instagram": "455.0.0.51.72",
+    "sha256": "bd9d8ceb2757ec91370073cb9f5d028a7d158aab43d38fe8a414b548ce14c8db",
+    "gitCommit": "1f87876412d452d92df3ee0f72483814ac1005ff",
+    "builtAt": "2026-11-12T15:50:55+00:00"
+  }
+]

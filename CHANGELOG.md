@@ -2,6 +2,30 @@
 
 Tous les changements notables de Feurstagram sont documentés ici.
 
+## [Unreleased]
+
+### Ce qui change
+
+- **Pause des filtres** (page Focus) : afficher pendant 15 minutes à 1 heure ce que vos réglages masquent, sans les modifier. Les filtres reviennent seuls, ou plus tôt depuis la page. Refusée sous verrou permanent ; un focus en cours garde ses surfaces masquées.
+- **Planning** : « Work hours » (jours ouvrés 9 h–18 h) en un geste, et une suggestion de créneau quotidien autour de l’heure où Instagram est le plus ouvert (compteurs gardés sur le téléphone).
+- **Presets** : nouveau preset « Anti-obsession » (le plus strict avant le verrou permanent, réversible), contexte d’usage dans la description des presets existants, partage d’un preset seul (importé ailleurs, il rejoint « My presets » sans s’appliquer).
+- **Instagram promotions** : nouveau réglage, qui suit « Ads » tant qu’il n’est pas réglé, pour les invites de type « Booster ce post » (`qp/batch_fetch/`). Expérimental.
+- **Diagnostics** (ex-Compatibility) : statut « Tested / Partially compatible / Not tested », un « What to do » pour chaque problème, les derniers changements appliqués et ce que le verrou a refusé, « Restart to retry » quand un hider a été coupé, rapport enrichi (réglages en vigueur, requêtes bloquées par catégorie).
+- **Privacy** : niveau affiché (1 à 3) et carte « What is blocked » : tous les chemins bloqués par niveau, les compteurs de la session et les requêtes de type tracking qui sont passées.
+- **Clarté des réglages** : chaque ligne distingue restriction (verrou, focus), compatibilité (« Not available on this Instagram ») et conflit (« No effect right now »), mis à jour en direct ; « Experimental. » sur les réglages concernés ; Done liste les changements avant de redémarrer.
+- **Accessibilité** : lignes annoncées comme interrupteur ou bouton radio avec leur état, un seul arrêt de focus clavier par ligne, titres annoncés comme en-têtes, messages d’erreur d’import qui disent quoi faire.
+- **Mises à jour** : champ `minSupportedVersionCode` du manifeste ; une version trop ancienne voit « Update required » avec l’explication.
+- **Maintenance** : `release-check.sh` signale les changements de compatibilité majeurs et tient `release-history.json` ; archives Gradle reproductibles ; tests de non-régression (Messages, profils, recherche et publication joignables avec tout bloqué), de pause, de cohérence de `compatibility.json` ; `docs/PATCHES.md`.
+
+### Ce qui peut casser
+
+- Un hider dont la vue cible contient désormais la barre de navigation ne masque plus rien (il est signalé dans Diagnostics) au lieu de vider l’écran.
+- Le blocage des promotions n’est pas encore vérifié sur appareil ; il peut ne rien attraper si Instagram les charge par GraphQL. Le désactiver le cas échéant.
+
+### Revenir en arrière
+
+Installer la 1.2.3 listée dans `release-history.json` (voir docs/INSTALL.md, « Going back to an earlier version »). Les réglages ajoutés ici sont ignorés par la 1.2.3.
+
 ## [1.2.3] - 2026-11-12
 
 Retour au comportement de la 1.2.0 pour Stories in Messages. Publié sur les deux canaux.

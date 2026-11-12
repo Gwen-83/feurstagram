@@ -132,6 +132,19 @@ public class UpdateCheckerTest {
     }
 
     @Test
+    public void aMinimumSupportedVersionAboveTheInstalledOneMakesTheUpdateRequired() {
+        int installed = UpdateChecker.CURRENT_CUSTOM_VERSION_CODE;
+        String required = "{\"versionCode\": " + (installed + 1) + ", \"versionName\": \"next\", "
+                + "\"apkUrl\": \"https://x/a.apk\", \"minSupportedVersionCode\": " + (installed + 1) + "}";
+        assertTrue(UpdateChecker.chooseRelease(required, null, false, false).installedIsUnsupported());
+        String optional = required.replace("\"minSupportedVersionCode\": " + (installed + 1),
+                "\"minSupportedVersionCode\": " + installed);
+        assertFalse(UpdateChecker.chooseRelease(optional, null, false, false).installedIsUnsupported());
+        assertFalse(UpdateChecker.chooseRelease(manifest(installed + 1, "next", "https://x/a.apk"), null, false, false)
+                .installedIsUnsupported());
+    }
+
+    @Test
     public void committedBetaChannelIgnoresDrafts() {
         FakePrefs prefs = FakePrefs.install();
         try {

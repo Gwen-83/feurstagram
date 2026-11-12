@@ -4,6 +4,13 @@ import android.util.Log;
 
 import java.io.IOException;
 import java.net.URI;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicIntegerArray;
 
 /**
  * Network content blocking, invoked from Instagram's TigonServiceLayer just
@@ -18,7 +25,7 @@ public final class Block {
     private Block() {}
 
     /** Account/user recommendation surfaces ("Suggested for you", chaining, ...). */
-    private static final String[] SUGGESTED = {
+    static final String[] SUGGESTED = {
             "/discover/ayml/",
             "/discover/sectioned_ayml/",
             "/discover/chaining/",
@@ -30,6 +37,7 @@ public final class Block {
             "/discover/fetch_suggestion_details/",
             "/discover/account_discovery/",
             "/discover/reshare_suggestions/",
+            "/discover/suggested_user_survey/",
             "/fbsearch/accounts_recs/",
             "/friendships/feed_favorites_suggestions/",
             "/friendships/share_to_friends_story_suggested_users/",
@@ -70,7 +78,7 @@ public final class Block {
     private static final String INVALID_FEED_TYPE = "feurstagram_blocked";
 
     /** Ad-delivery surfaces injected into feed, stories, profile, DMs, explore, commerce. */
-    private static final String[] ADS = {
+    static final String[] ADS = {
             "/api/v1/ads/",
             "/feed/async_ads_ranking/",
             "/feed/contextual_multi_ads/",
@@ -93,7 +101,7 @@ public final class Block {
      * specific enough not to catch a content endpoint: "/data/" or "/session/"
      * would, and took legitimate requests down with them.
      */
-    private static final String[] PRIVACY_TRACKING_PATHS = {
+    static final String[] PRIVACY_TRACKING_PATHS = {
             "/telemetry/",
             "/analytics/",
             "/metrics/",
@@ -110,7 +118,7 @@ public final class Block {
      * is Meta's client-events sink (on graph.facebook.com and graph.instagram.com):
      * it is matched as a path, since a URI's path never holds the host.
      */
-    private static final String[] STRICT_PRIVACY_TRACKS = {
+    static final String[] STRICT_PRIVACY_TRACKS = {
             "/fb_telemetry/",
             "/performance/",
             "/event_logging/",
@@ -118,6 +126,84 @@ public final class Block {
             "/fizz/",
             "/api/v1/ads/",
     };
+
+    /**
+     * Instagram's own promotions: "Boost this post", "Try this feature" and the
+     * like, fetched in batches by its QuickPromotion client
+     * ({@code qp/batch_fetch/}, present in Instagram 455). Gated on its own
+     * toggle, which follows Ads until set.
+     */
+    static final String[] PROMOTIONS = {
+            "/qp/batch_fetch/",
+    };
+
+    /**
+     * Analytics and commerce, blocked whatever the settings. No trailing slash on
+     * the first: the family has a "_www" sibling (/feed/injected_reels_media_www/)
+     * that a slash-terminated match misses. Media "seen" receipts are matched
+     * apart ({@link #isMediaSeen}).
+     */
+    static final String[] ALWAYS = {
+            "/feed/injected_reels_media",
+            "/logging/",
+            "/async_ads_privacy/",
+            "/async_critical_notices/",
+            "/api/v1/fbupload/",
+            "/api/v1/stats/",
+            "/api/v1/commerce/",
+            "/api/v1/shopping/",
+            "/api/v1/sellable_items/",
+    };
+
+    /** Why a request was blocked, for the counts of the Privacy page and the report. */
+    enum Reason {
+        CONTENT("Surfaces you hid (feed, stories, Explore, Reels)"),
+        SUGGESTED("Suggestions"),
+        ADS("Ads"),
+        PROMOTIONS("Instagram promotions"),
+        ALWAYS("Analytics and commerce (always)"),
+        PRIVACY("Tracking (privacy mode)"),
+        STRICT("Tracking (very strict privacy)");
+
+        final String label;
+
+        Reason(String label) {
+            this.label = label;
+        }
+    }
+
+    private static final AtomicIntegerArray BLOCKED = new AtomicIntegerArray(Reason.values().length);
+
+    /** Requests blocked for this reason since launch. */
+    static int blockedCount(Reason reason) {
+        return BLOCKED.get(reason.ordinal());
+    }
+
+    /**
+     * Words of tracking endpoints. A request whose path has one and that went
+     * through anyway is counted and its path kept (a few, ids masked): that is
+     * how tracking Instagram moved to a new endpoint shows up, privacy mode on
+     * or off, without a debug build.
+     */
+    private static final String[] TRACKING_WORDS = {
+            "logging", "telemetry", "analytics", "metrics", "tracking", "attribution",
+    };
+    private static final int MAX_LET_THROUGH_PATHS = 8;
+    private static final AtomicInteger LET_THROUGH = new AtomicInteger();
+    private static final Set<String> LET_THROUGH_PATHS =
+            Collections.synchronizedSet(new LinkedHashSet<String>());
+
+    /** Tracking-like requests that were not blocked since launch. */
+    static int letThroughCount() {
+        return LET_THROUGH.get();
+    }
+
+    /** A few of their paths, numeric ids masked. */
+    static List<String> letThroughPaths() {
+        synchronized (LET_THROUGH_PATHS) {
+            return new ArrayList<>(LET_THROUGH_PATHS);
+        }
+    }
 
     /** Main hook: throw if this request should be blocked. */
     public static void throwIfBlocked(URI uri) throws IOException {
@@ -132,38 +218,35 @@ public final class Block {
         if (DebugBridge.isNetworkTraceEnabled()) Log.i("FeurNet", path);
 
         // --- Toggleable content blocks ---
-        if (Config.isFeedBlocked() && path.contains("/feed/timeline/")) throw blocked();
-        if (Config.isStoriesBlocked() && path.contains("/feed/reels_tray")) throw blocked();
-        if (Config.isExploreBlocked() && path.contains("/discover/topical_explore")) throw blocked();
+        if (Config.isFeedBlocked() && path.contains("/feed/timeline/")) throw blocked(Reason.CONTENT);
+        if (Config.isStoriesBlocked() && path.contains("/feed/reels_tray")) throw blocked(Reason.CONTENT);
+        if (Config.isExploreBlocked() && path.contains("/discover/topical_explore")) throw blocked(Reason.CONTENT);
         if (Config.isReelsBlocked()
                 && (path.contains("/clips/home/")
                 || path.contains("/clips/discover")
                 || path.contains("/clips/get_blend_medias/"))) {
-            throw blocked();
+            throw blocked(Reason.CONTENT);
         }
-        if (Config.isSuggestedBlocked() && containsAny(path, SUGGESTED)) throw blocked();
-        if (Config.isAdsBlocked() && containsAny(path, ADS)) throw blocked();
+        if (Config.isSuggestedBlocked() && containsAny(path, SUGGESTED)) throw blocked(Reason.SUGGESTED);
+        if (Config.isAdsBlocked() && containsAny(path, ADS)) throw blocked(Reason.ADS);
+        if (Config.isPromotionsBlocked() && containsAny(path, PROMOTIONS)) throw blocked(Reason.PROMOTIONS);
 
         // --- Always-blocked analytics / commerce ---
-        // No trailing slash: the family has a "_www" sibling
-        // (/feed/injected_reels_media_www/) that a slash-terminated match misses.
-        if (path.contains("/feed/injected_reels_media")
-                || path.contains("/logging/")
-                || path.contains("/async_ads_privacy/")
-                || path.contains("/async_critical_notices/")
-                || isMediaSeen(path)
-                || path.contains("/api/v1/fbupload/")
-                || path.contains("/api/v1/stats/")
-                || path.contains("/api/v1/commerce/")
-                || path.contains("/api/v1/shopping/")
-                || path.contains("/api/v1/sellable_items/")) {
-            throw blocked();
-        }
+        if (containsAny(path, ALWAYS) || isMediaSeen(path)) throw blocked(Reason.ALWAYS);
 
         // --- Opt-in privacy modes (the strict one implies the first) ---
         boolean strict = Config.isStrictPrivacyModeEnabled();
-        if ((strict || Config.isPrivacyModeEnabled()) && containsAny(path, PRIVACY_TRACKING_PATHS)) throw blocked();
-        if (strict && containsAny(path, STRICT_PRIVACY_TRACKS)) throw blocked();
+        if ((strict || Config.isPrivacyModeEnabled()) && containsAny(path, PRIVACY_TRACKING_PATHS)) {
+            throw blocked(Reason.PRIVACY);
+        }
+        if (strict && containsAny(path, STRICT_PRIVACY_TRACKS)) throw blocked(Reason.STRICT);
+
+        if (containsAny(path, TRACKING_WORDS)) {
+            LET_THROUGH.incrementAndGet();
+            if (LET_THROUGH_PATHS.size() < MAX_LET_THROUGH_PATHS) {
+                LET_THROUGH_PATHS.add(path.replaceAll("\\d{4,}", "<id>"));
+            }
+        }
     }
 
     /**
@@ -286,7 +369,8 @@ public final class Block {
         return false;
     }
 
-    private static IOException blocked() {
+    private static IOException blocked(Reason reason) {
+        BLOCKED.incrementAndGet(reason.ordinal());
         return new IOException("Blocked by Feurstagram");
     }
 }

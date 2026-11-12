@@ -16,10 +16,22 @@ classic: <sha256>
 clone: <sha256>
 ```
 
-## What changed
+## Ce qui change
 
 - <change>
-- <change>
+
+## Ce qui peut casser
+
+<!-- Compatibilité (avertissements « MAJOR compatibility change » de release-check.sh),
+     réglages retirés ou renommés, fonctionnalités passées en expérimental. -->
+
+- <risque, ou « Rien de connu »>
+
+## Revenir en arrière
+
+Version précédente : `<version>`, SHA-256 `<sha256>` (voir `release-history.json`).
+Exporter les réglages (Backup › Copy settings), désinstaller, installer l'APK précédent,
+réimporter. Détails : docs/INSTALL.md, « Going back to an earlier version ».
 
 ## Known issues
 

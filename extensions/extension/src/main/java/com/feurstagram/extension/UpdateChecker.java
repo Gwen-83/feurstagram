@@ -297,9 +297,11 @@ public final class UpdateChecker implements Runnable {
      */
     static Release parseRelease(String body, boolean beta, boolean betaAllowed, boolean clone) {
         if (!hasUsableReleaseMetadata(body)) return null;
-        return new Release(extractCustomVersionCode(body), extractCustomVersionName(body),
+        Release release = new Release(extractCustomVersionCode(body), extractCustomVersionName(body),
                 extractCustomReleaseNotes(body), apkUrlFor(body, clone), -1L,
                 extractCustomSha256(body), beta, betaAllowed);
+        release.minSupported = intField(body, "\"minSupportedVersionCode\"");
+        return release;
     }
 
     /**
@@ -488,8 +490,13 @@ public final class UpdateChecker implements Runnable {
     }
 
     private static int extractCustomVersionCode(String json) {
+        return intField(json, "\"versionCode\"");
+    }
+
+    /** The non-negative integer value that follows {@code key}, or 0. */
+    private static int intField(String json, String key) {
         if (json == null) return 0;
-        int at = json.indexOf("\"versionCode\"");
+        int at = json.indexOf(key);
         if (at < 0) return 0;
         int colon = json.indexOf(':', at);
         if (colon < 0) return 0;
@@ -540,6 +547,12 @@ public final class UpdateChecker implements Runnable {
         final boolean beta;
         /** Whether beta builds were allowed when this release was chosen. */
         final boolean betaAllowed;
+        /**
+         * The oldest version code still supported ({@code minSupportedVersionCode}
+         * of the manifest), or 0. Set when Instagram's servers or a broken patch
+         * leave older builds unusable, so the prompt says it is not optional.
+         */
+        int minSupported;
 
         Release(int versionCode, String tag, String notes, String apkUrl, long size, String sha256,
                 boolean beta, boolean betaAllowed) {
@@ -551,6 +564,11 @@ public final class UpdateChecker implements Runnable {
             this.sha256 = sha256;
             this.beta = beta;
             this.betaAllowed = betaAllowed;
+        }
+
+        /** The running build is older than the oldest one the release still supports. */
+        boolean installedIsUnsupported() {
+            return minSupported > CURRENT_CUSTOM_VERSION_CODE;
         }
 
         /** The build constants are the only truth about what is installed. */
@@ -988,8 +1006,18 @@ public final class UpdateChecker implements Runnable {
     private static void showPrompt(Activity context, Release release, String installed) {
         try {
             Settings.Page page = Settings.newPage(context);
-            Settings.addPageTitle(page, "Update available",
+            Settings.addPageTitle(page, release.installedIsUnsupported() ? "Update required" : "Update available",
                     "FeurStagram " + release.tag + "  ·  you have " + installed);
+            if (release.installedIsUnsupported()) {
+                TextView warning = new TextView(context);
+                Settings.body(warning);
+                warning.setTextColor(Settings.ON_SURFACE);
+                warning.setText("FeurStagram " + installed + " is no longer supported: Instagram changed in a way "
+                        + "this version can't follow, so blocks may stop working or the app may not load. "
+                        + "Update to keep it working; your settings are kept.");
+                page.content.addView(warning, marginParams(context,
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, 16));
+            }
 
             final Dialog dialog = Settings.newPageDialog(context, page.root);
             dialog.setOnDismissListener(d -> {

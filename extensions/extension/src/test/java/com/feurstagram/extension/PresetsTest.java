@@ -129,4 +129,19 @@ public class PresetsTest {
         Presets.apply(values);
         assertEquals("custom", Config.getDefaultMode());
     }
+
+    @Test
+    public void aSharedPresetIsAddedWithoutBeingApplied() throws Exception {
+        Config.setBlocked("block_stories", true);
+        Presets.saveUserPreset("Evening");
+        String shared = Presets.exportPreset(Presets.userPresets().get(0));
+
+        FakePrefs.install(); // another phone
+        Presets.Import data = Presets.parseImport(shared);
+        assertTrue(data.values.isEmpty());
+        Presets.applyImport(data);
+        assertFalse(Config.isStoriesBlocked());
+        assertEquals("Evening", Presets.userPresets().get(0).name);
+        assertEquals(true, Presets.userPresets().get(0).values.get("block_stories"));
+    }
 }

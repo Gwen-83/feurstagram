@@ -83,4 +83,56 @@ public class ReleaseConsistencyTest {
         }
         assertFalse("BuildConfig carries the tested list", BuildConfig.TESTED_INSTAGRAM.isEmpty());
     }
+
+    /**
+     * compatibility.json drives the in-app status and release-check.sh: its
+     * statuses must be ones both know, its missing ids real Ids names, and the
+     * reference build (the latest entry) releasable.
+     */
+    @Test
+    public void compatibilityRulesStayConsistent() throws Exception {
+        Map<?, ?> compat = (Map<?, ?>) Json.parse(read("compatibility.json"));
+        List<?> tested = (List<?>) compat.get("tested");
+        java.util.Set<String> names = new java.util.HashSet<>();
+        for (Ids.Entry entry : Ids.ALL) names.add(entry.name);
+        java.util.Set<String> versions = new java.util.HashSet<>();
+        for (Object item : tested) {
+            Map<?, ?> entry = (Map<?, ?>) item;
+            String version = (String) entry.get("instagram");
+            assertTrue("duplicate entry " + version, versions.add(version));
+            assertTrue(version + ": unknown status " + entry.get("status"),
+                    java.util.Arrays.asList("ok", "partial", "broken").contains(entry.get("status")));
+            Object missing = entry.get("missingResources");
+            if (missing == null) continue;
+            for (Object name : (List<?>) missing) assertTrue(version + ": " + name, names.contains(name));
+            if ("ok".equals(entry.get("status"))) {
+                assertTrue(version + " is ok with missing ids", ((List<?>) missing).isEmpty());
+            }
+        }
+        Map<?, ?> latest = (Map<?, ?>) tested.get(tested.size() - 1);
+        assertFalse("the reference build is broken", "broken".equals(latest.get("status")));
+    }
+
+    /** The release script parses Ids.java with a regex: every entry must stay parseable. */
+    @Test
+    public void idsStayReadableByTheReleaseScript() throws Exception {
+        String source = read("extensions/extension/src/main/java/com/feurstagram/extension/Ids.java");
+        java.util.regex.Matcher entries = java.util.regex.Pattern
+                .compile("new Entry\\(([A-Z_]+), \"[^\"]*\", (true|false)\\b").matcher(source);
+        int count = 0;
+        while (entries.find()) count++;
+        assertEquals(Ids.ALL.length, count);
+    }
+
+    /** release-history.json, written by release-check.sh: one trustworthy line per published APK. */
+    @Test
+    public void releaseHistoryRecordsHashes() throws Exception {
+        File history = new File(root(), "release-history.json");
+        if (!history.isFile()) return;
+        for (Object item : (List<?>) Json.parse(read("release-history.json"))) {
+            Map<?, ?> entry = (Map<?, ?>) item;
+            assertTrue(entry.get("feurstagram") instanceof String);
+            assertTrue(String.valueOf(entry.get("sha256")).matches("[0-9a-f]{64}"));
+        }
+    }
 }

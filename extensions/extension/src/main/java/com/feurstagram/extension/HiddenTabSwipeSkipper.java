@@ -282,7 +282,7 @@ public final class HiddenTabSwipeSkipper {
          */
         private boolean isReachable(View tab) {
             if (tab == null || tab.getVisibility() != View.VISIBLE) return false;
-            return !"creation_tab".equals(entryName(tab));
+            return !Ids.TAB_CREATE.equals(entryName(tab));
         }
 
         private String entryName(View view) {

@@ -5,6 +5,23 @@ Il sert de référence historique, tandis que les améliorations à venir resten
 
 ---
 
+## 0. Vague diagnostic, pause et transparence (non publiée)
+
+Points 1.1 à 6 de l’ancien backlog.
+
+- **Compatibilité** : statut « Tested / Partially compatible / Not tested » tiré de `compatibility.json` ; chaque nom de vue de `Ids.java` relié au réglage qui en dépend ; vérification de structure avant masquage (une cible qui contient la barre de navigation n’est pas masquée, elle est signalée) ; derniers identifiants littéraux ramenés dans `Ids`.
+- **Diagnostic** : page Diagnostics (ex-Compatibility) avec « What to do » par problème, hiders refusés, historique des changements appliqués et refusés, « Check again » qui relit les identifiants, « Restart to retry » quand un hider a été coupé ; rapport avec réglages en vigueur et compteurs réseau.
+- **Tests et CI** : non-régression des écrans sensibles (Messages, profils, recherche, publication joignables avec tout bloqué), pause, suggestion de créneau, historique, preset partagé, `minSupportedVersionCode`, cohérence de `compatibility.json` et lisibilité de `Ids.java` par le script de release ; la CI vérifie la syntaxe des scripts de release.
+- **Blocages contextuels** : réglage « Instagram promotions » (suit Ads), endpoint de suggestions vérifié dans l’APK 455 ajouté, explication « Reels sponsorisés bloqués même avec Reels visibles ».
+- **Presets et sessions** : pause temporaire des filtres, « Work hours » en un geste, preset « Anti-obsession », contexte d’usage dans les descriptions, partage d’un preset seul.
+- **Planification** : suggestion de créneau quotidien autour de l’heure d’ouverture la plus fréquente (compteurs locaux).
+- **Clarté et accessibilité** : restriction / compatibilité / conflit distingués sur chaque ligne et mis à jour en direct, réglages expérimentaux marqués, récapitulatif avant Done, lignes annoncées comme interrupteurs ou boutons radio, en-têtes, messages d’erreur qui disent quoi faire.
+- **Mises à jour** : `minSupportedVersionCode` et page « Update required » ; notes de release structurées (« Ce qui change », « Ce qui peut casser », « Revenir en arrière ») ; procédure de retour arrière documentée.
+- **Confidentialité** : niveau 1 à 3 affiché, carte « What is blocked » (chemins par niveau, compteurs de session, requêtes de type tracking non bloquées).
+- **Traçabilité et maintenance** : `release-history.json` tenu par `release-check.sh`, avertissement « MAJOR compatibility change », archives Gradle reproductibles, commit et date du build sur la page Updates, `docs/PATCHES.md`.
+
+---
+
 ## 1. Stabilisation et compatibilité
 
 ### 1.2.x

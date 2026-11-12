@@ -57,4 +57,60 @@ public class BlockTest {
             // ok
         }
     }
+
+    /**
+     * The screens people keep Feurstagram for: whatever is blocked, Messages and
+     * its threads, profiles, search and posting must keep loading.
+     */
+    @Test
+    public void sensitiveScreensStayReachableWithEverythingBlocked() {
+        FakePrefs.install();
+        try {
+            for (Registry.Toggle toggle : Registry.TOGGLES) {
+                if (toggle.key.startsWith("block_")) Config.setBlocked(toggle.key, true);
+            }
+            Config.setBlocked("strict_privacy_mode", true);
+            assertTrue(blocked("/api/v1/feed/timeline/"));
+            assertTrue(blocked("/api/v1/feed/reels_tray/"));
+            assertTrue(blocked("/api/v1/clips/discover/stream/"));
+            assertTrue(blocked("/api/v1/discover/topical_explore/"));
+            for (String path : new String[]{
+                    "/api/v1/direct_v2/inbox/", "/api/v1/direct_v2/threads/123/", "/api/v1/direct_v2/threads/broadcast/text/",
+                    "/api/v1/users/123/info/", "/api/v1/feed/user/123/", "/api/v1/users/search/",
+                    "/api/v1/fbsearch/topsearch_flat/", "/api/v1/media/configure/", "/api/v1/media/123/info/",
+                    "/api/v1/feed/reels_media/", "/api/v1/accounts/current_user/"}) {
+                assertTrue(path, !blocked(path));
+            }
+        } finally {
+            FakePrefs.uninstall();
+        }
+    }
+
+    @Test
+    public void promotionsFollowTheAdsToggle() {
+        assertTrue(blocked("/api/v1/qp/batch_fetch/"));
+        FakePrefs.install();
+        try {
+            Config.setBlocked("block_ads", false);
+            assertTrue(!blocked("/api/v1/qp/batch_fetch/"));
+            Config.setBlocked("block_promotions", true);
+            assertTrue(blocked("/api/v1/qp/batch_fetch/"));
+        } finally {
+            FakePrefs.uninstall();
+        }
+    }
+
+    @Test
+    public void blockedAndLetThroughRequestsAreCounted() {
+        int ads = Block.blockedCount(Block.Reason.ADS);
+        int always = Block.blockedCount(Block.Reason.ALWAYS);
+        int through = Block.letThroughCount();
+        assertTrue(blocked("/api/v1/ads/async_ads/"));
+        assertTrue(blocked("/api/v1/logging/client_events/"));
+        assertTrue(!blocked("/api/v1/telemetry/12345678/upload/"));
+        assertTrue(Block.blockedCount(Block.Reason.ADS) == ads + 1);
+        assertTrue(Block.blockedCount(Block.Reason.ALWAYS) == always + 1);
+        assertTrue(Block.letThroughCount() == through + 1);
+        assertTrue(Block.letThroughPaths().contains("/api/v1/telemetry/<id>/upload/"));
+    }
 }

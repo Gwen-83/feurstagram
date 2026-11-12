@@ -1,44 +1,133 @@
-const releaseUrl = "./version.json";
+// Each app reads its update manifest, the same file the app itself checks.
+// Sources are tried in order; the first that answers wins.
+const SPOTIFEUR_BUCKET = "https://pub-3883f87e70a0407889afd7ce59302282.r2.dev";
 
-async function loadRelease() {
-  try {
-    const response = await fetch(releaseUrl, { cache: "no-store" });
-    if (!response.ok) {
-      throw new Error(`HTTP ${response.status}`);
+const apps = {
+  feurstagram: {
+    sources: ["./version.json"],
+    // version.json: { versionCode, versionName, apkUrl, sha256, releaseNotes }
+    read(data) {
+      return {
+        version: data.versionName,
+        meta: data.versionCode ? `Build ${data.versionCode}` : "",
+        url: data.apkUrl,
+        sha256: data.sha256,
+        notes: data.releaseNotes,
+      };
+    },
+  },
+  spotifeur: {
+    // The bucket needs a CORS rule allowing this site (see Spotifeur docs/UPDATES.md).
+    sources: [`${SPOTIFEUR_BUCKET}/latest.json`, "./spotifeur-latest.json"],
+    // latest.json: { version, notes, apk: { file | url, size, sha256 } }
+    read(data) {
+      const apk = data.apk || {};
+      const reference = apk.url || apk.file;
+      return {
+        version: data.version,
+        meta: apk.size ? formatSize(apk.size) : "",
+        url: reference ? new URL(reference, `${SPOTIFEUR_BUCKET}/`).href : null,
+        sha256: apk.sha256,
+        notes: data.notes,
+      };
+    },
+  },
+};
+
+function formatSize(bytes) {
+  return `${(bytes / (1024 * 1024)).toLocaleString("fr-FR", { maximumFractionDigits: 1 })} Mo`;
+}
+
+async function fetchFirst(sources) {
+  let lastError;
+  for (const source of sources) {
+    try {
+      const response = await fetch(source, { cache: "no-store" });
+      if (!response.ok) throw new Error(`${source}: HTTP ${response.status}`);
+      return await response.json();
+    } catch (error) {
+      lastError = error;
     }
+  }
+  throw lastError;
+}
 
-    const data = await response.json();
-    const versionName = data.versionName || "Inconnue";
-    const versionCode = data.versionCode
-      ? `Build ${data.versionCode}`
-      : "Build —";
-    const apkUrl = data.apkUrl || "#";
-    const notes = Array.isArray(data.releaseNotes)
-      ? data.releaseNotes
-      : [data.releaseNotes || "Aucune note de version disponible."];
-
-    document.getElementById("versionName").textContent = versionName;
-    document.getElementById("versionCode").textContent = versionCode;
-    document.getElementById("downloadLink").href = apkUrl;
-
-    const notesList = document.getElementById("releaseNotes");
-    notesList.innerHTML = "";
-
-    notes.forEach((note) => {
-      const li = document.createElement("li");
-      li.textContent = note;
-      notesList.appendChild(li);
-    });
-  } catch (error) {
-    document.getElementById("versionName").textContent = "Erreur de chargement";
-    document.getElementById("versionCode").textContent = "—";
-    document.getElementById("downloadLink").href = "#";
-    document.getElementById("downloadLink").textContent =
-      "Téléchargement indisponible";
-    document.getElementById("releaseNotes").innerHTML =
-      "<li>Impossible de charger la version. Vérifiez le fichier version.json.</li>";
-    console.error("Version loading failed:", error);
+// Minimal Markdown (headings, lists, paragraphs, **bold**, `code`), built with
+// DOM nodes only: release notes are never inserted as HTML.
+function renderMarkdown(container, text) {
+  container.replaceChildren();
+  let list = null;
+  for (const raw of String(text || "").split("\n")) {
+    const line = raw.trim();
+    if (!line) {
+      list = null;
+      continue;
+    }
+    const heading = /^(#{1,6})\s+(.*)$/.exec(line);
+    const bullet = /^[-*]\s+(.*)$/.exec(line);
+    if (heading) {
+      list = null;
+      const level = Math.min(heading[1].length + 3, 6);
+      container.append(inline(document.createElement(`h${level}`), heading[2]));
+    } else if (bullet) {
+      if (!list) {
+        list = document.createElement("ul");
+        container.append(list);
+      }
+      list.append(inline(document.createElement("li"), bullet[1]));
+    } else {
+      list = null;
+      container.append(inline(document.createElement("p"), line));
+    }
+  }
+  if (!container.childElementCount) {
+    container.append(inline(document.createElement("p"), "Aucune note de version disponible."));
   }
 }
 
-loadRelease();
+function inline(element, text) {
+  for (const part of text.split(/(\*\*[^*]+\*\*|`[^`]+`)/)) {
+    if (!part) continue;
+    if (part.startsWith("**") && part.endsWith("**") && part.length > 4) {
+      const strong = document.createElement("strong");
+      strong.textContent = part.slice(2, -2);
+      element.append(strong);
+    } else if (part.startsWith("`") && part.endsWith("`") && part.length > 2) {
+      const code = document.createElement("code");
+      code.textContent = part.slice(1, -1);
+      element.append(code);
+    } else {
+      element.append(part);
+    }
+  }
+  return element;
+}
+
+async function loadApp(section) {
+  const app = apps[section.dataset.app];
+  const field = (name) => section.querySelector(`[data-field="${name}"]`);
+  try {
+    const release = app.read(await fetchFirst(app.sources));
+    if (!release.version || !release.url || !release.url.startsWith("https://")) {
+      throw new Error("Manifeste incomplet");
+    }
+    field("version").textContent = release.version;
+    field("meta").textContent = release.meta || "";
+    field("link").href = release.url;
+    if (release.sha256) {
+      field("sha").textContent = `SHA-256 : ${release.sha256}`;
+      field("sha").hidden = false;
+    }
+    renderMarkdown(field("notes"), release.notes);
+  } catch (error) {
+    field("version").textContent = "Indisponible";
+    field("meta").textContent = "—";
+    field("link").removeAttribute("href");
+    field("link").classList.add("disabled");
+    field("link").textContent = "Téléchargement indisponible";
+    renderMarkdown(field("notes"), "Impossible de charger la version pour le moment.");
+    console.error(`${section.dataset.app}: chargement impossible`, error);
+  }
+}
+
+document.querySelectorAll("[data-app]").forEach(loadApp);

@@ -3,54 +3,73 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>FeurStagram — Téléchargement</title>
+    <title>FeurStagram &amp; Spotifeur — Téléchargement</title>
     <meta
       name="description"
-      content="Téléchargez la dernière version de FeurStagram et consultez les notes de mise à jour."
+      content="Téléchargez la dernière version de FeurStagram et de Spotifeur et consultez les notes de mise à jour."
     />
     <link rel="stylesheet" href="./styles.css" />
   </head>
   <body>
     <main class="container">
-      <section class="hero">
-        <span class="badge">FeurStagram</span>
-        <h1>Téléchargez la dernière version</h1>
+      <header class="intro">
+        <h1>Téléchargements</h1>
         <p class="subtitle">
-          Une version légère, privée et prête à installer sur Android.
+          Les dernières versions, prêtes à installer sur Android. Une fois
+          installées, les deux apps se mettent à jour d’elles-mêmes.
         </p>
+      </header>
 
-        <div class="download-card">
-          <div>
-            <p class="label">Version actuelle</p>
-            <h2 id="versionName">Chargement…</h2>
+      <div class="apps">
+        <section class="hero app" data-app="feurstagram">
+          <span class="badge">FeurStagram</span>
+          <p class="tagline">Instagram, en plus léger et plus privé.</p>
+
+          <div class="download-card">
+            <div>
+              <p class="label">Version actuelle</p>
+              <h2 data-field="version">Chargement…</h2>
+            </div>
+            <div class="version-meta" data-field="meta">—</div>
           </div>
-          <div class="version-meta">
-            <span id="versionCode">—</span>
+
+          <a class="download-button" data-field="link" href="#" rel="noopener noreferrer">
+            Télécharger l’APK
+          </a>
+
+          <p class="checksum" data-field="sha" hidden></p>
+
+          <details class="notes">
+            <summary>Notes de version</summary>
+            <div class="notes-body" data-field="notes"><p>Chargement des notes…</p></div>
+          </details>
+        </section>
+
+        <section class="hero app" data-app="spotifeur">
+          <span class="badge">Spotifeur</span>
+          <p class="tagline">Spotify, YouTube Music et vos fichiers dans un seul lecteur.</p>
+
+          <div class="download-card">
+            <div>
+              <p class="label">Version actuelle</p>
+              <h2 data-field="version">Chargement…</h2>
+            </div>
+            <div class="version-meta" data-field="meta">—</div>
           </div>
-        </div>
 
-        <a
-          id="downloadLink"
-          class="download-button"
-          href="#"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          Télécharger l’APK
-        </a>
+          <a class="download-button" data-field="link" href="#" rel="noopener noreferrer">
+            Télécharger l’APK
+          </a>
 
-        <div class="meta-row">
-          <span>Signature</span>
-          <span>Stable</span>
-        </div>
-      </section>
+          <p class="checksum" data-field="sha" hidden></p>
+          <p class="requirement">Android 8.0 ou plus récent, téléphone ARM64.</p>
 
-      <section class="panel">
-        <h3>Notes de version</h3>
-        <ul id="releaseNotes" class="notes-list">
-          <li>Chargement des notes…</li>
-        </ul>
-      </section>
+          <details class="notes">
+            <summary>Notes de version</summary>
+            <div class="notes-body" data-field="notes"><p>Chargement des notes…</p></div>
+          </details>
+        </section>
+      </div>
     </main>
 
     <script src="./app.js"></script>

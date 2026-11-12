@@ -72,19 +72,6 @@ internal object StoryViewerPushFingerprint : Fingerprint(
     strings = listOf("ReelViewerFragment.BACK_STACK_NAME"),
 )
 
-// The view inbox registers its pull-to-refresh Runnable during list setup.
-private object InboxRefreshSetupFingerprint : Fingerprint(
-    name = "onCreateView",
-    returnType = "Landroid/view/View;",
-    strings = listOf("list_setup_start"),
-)
-
-// The tray data controller subscribes to store changes and triggers client-side sorting.
-private object StoryTrayDataFingerprint : Fingerprint(
-    returnType = "V",
-    strings = listOf("ReelTrayClientSideResort"),
-)
-
 private const val STORY_VIEWER = "Linstagram/features/stories/fragment/ReelViewerFragment;"
 
 // The Direct inbox fragment, by its result handling ("DirectInboxController",
@@ -389,75 +376,6 @@ val messages_storiesPatch = bytecodePatch(
                     }
                 }
         }
-        val dataType = StoryTrayDataFingerprint.classDef.type
-        val trayClass = mutableClassDefBy(controllerType)
-        val dataField = trayClass.fields.singleOrNull { it.type == dataType }
-            ?: throw PatchException("Tray controller no longer holds its data controller")
-        val resort = trayClass.methods.single { it.name == "onResume" && it.params.isEmpty() }
-            .instructions.mapNotNull {
-                methodRef((it as? ReferenceInstruction)?.reference)?.takeIf { ref ->
-                    it.opcode == Opcode.INVOKE_INTERFACE && ref.returnType == "Z" &&
-                        ref.parameterTypes.map { p -> p.toString() } == listOf("Z", "Z", "Z")
-                }
-            }.distinct().singleOrNull() ?: throw PatchException("Tray resume has no native sorting request")
-        val storeField = trayClass.fields.singleOrNull { it.type == resort.definingClass }
-            ?: throw PatchException("Tray controller no longer holds its story store")
-        for (name in listOf("onResume", "onPause")) {
-            if (classDefBy(dataType).methods.none { it.name == name && it.params.isEmpty() }) {
-                throw PatchException("Tray data controller has no $name")
-            }
-        }
-        trayClass.addBridge(
-            "feurstagramResumeTray", emptyList(), "V", registers = 4,
-            """
-                iget-object v0, p0, $controllerType->${dataField.name}:$dataType
-                invoke-virtual { v0 }, $dataType->onResume()V
-                invoke-virtual { p0 }, $controllerType->onResume()V
-                iget-object v0, p0, $controllerType->${storeField.name}:${storeField.type}
-                const/4 v1, 0x0
-                const/4 v2, 0x1
-                invoke-interface { v0, v1, v2, v2 }, ${resort.definingClass}->${resort.name}(ZZZ)Z
-                return-void
-            """,
-        )
-        trayClass.addBridge(
-            "feurstagramPauseTray", emptyList(), "V", registers = 2,
-            """
-                invoke-virtual { p0 }, $controllerType->onPause()V
-                iget-object v0, p0, $controllerType->${dataField.name}:$dataType
-                invoke-virtual { v0 }, $dataType->onPause()V
-                return-void
-            """,
-        )
-        val requestStories = trayClass.methods.singleOrNull { method ->
-            AccessFlags.STATIC.isSet(method.accessFlags) && method.returnType == "V" &&
-                method.params == listOf(controllerType) && method.instructions.any {
-                    methodRef((it as? ReferenceInstruction)?.reference)?.let { ref ->
-                        ref.definingClass == "Landroid/os/Handler;" && ref.name == "postDelayed"
-                    } == true
-                }
-        } ?: throw PatchException("Tray has no unique story-request retry method")
-        trayClass.addBridge(
-            "feurstagramRefreshTray", emptyList(), "V", registers = 1,
-            """
-                invoke-static { p0 }, $controllerType->${requestStories.name}($controllerType)V
-                return-void
-            """,
-        )
-        InboxRefreshSetupFingerprint.method.apply {
-            val refresh = instructions.singleOrNull {
-                it.opcode == Opcode.INVOKE_INTERFACE && methodRef((it as ReferenceInstruction).reference)?.let { ref ->
-                    ref.returnType == "V" && ref.parameterTypes.map { p -> p.toString() } == listOf("Ljava/lang/Runnable;")
-                } == true
-            } ?: throw PatchException("Inbox setup has no unique refresh action setter")
-            val action = (refresh as FiveRegisterInstruction).registerD
-            addInstructions(refresh.location.index,
-                """
-                    invoke-static { v$action }, $MESSAGES_STORIES->inboxRefreshAction(Ljava/lang/Runnable;)Ljava/lang/Runnable;
-                    move-result-object v$action
-                """,
-            )
-        }
         mutableClassDefBy(DirectInboxResultFingerprint.classDef.type).apply {
             listOf("onResume" to "trayControllerToResume", "onPause" to "trayControllerToPause").forEach { (name, hook) ->
                 val method = methods.singleOrNull { it.name == name && it.parameterTypes.isEmpty() && it.returnType == "V" }
@@ -472,7 +390,7 @@ val messages_storiesPatch = bytecodePatch(
                             move-result-object v0
                             if-eqz v0, :done
                             check-cast v0, $controllerType
-                            invoke-virtual { v0 }, $controllerType->${if (name == "onResume") "feurstagramResumeTray" else "feurstagramPauseTray"}()V
+                            invoke-virtual { v0 }, $controllerType->$name()V
                         """,
                         ExternalLabel("done", ret),
                     )
@@ -585,7 +503,7 @@ val messages_storiesPatch = bytecodePatch(
                     move-result-object v0
                     if-eqz v0, :covered
                     check-cast v0, $controllerType
-                    invoke-virtual { v0 }, $controllerType->feurstagramPauseTray()V
+                    invoke-virtual { v0 }, $controllerType->onPause()V
                     :covered
                     return-void
                     :replace
@@ -623,7 +541,7 @@ val messages_storiesPatch = bytecodePatch(
                         move-result-object v0
                         if-eqz v0, :done
                         check-cast v0, $controllerType
-                        invoke-virtual { v0 }, $controllerType->feurstagramResumeTray()V
+                        invoke-virtual { v0 }, $controllerType->onResume()V
                     """,
                     ExternalLabel("done", ret),
                 )

@@ -88,8 +88,8 @@ public final class UpdateChecker implements Runnable {
      * other way kept offering itself (issue: "Update available" to the version
      * already running).
      */
-    static final int CURRENT_CUSTOM_VERSION_CODE = 17;
-    static final String CURRENT_CUSTOM_VERSION_NAME = "1.2.2";
+    static final int CURRENT_CUSTOM_VERSION_CODE = 18;
+    static final String CURRENT_CUSTOM_VERSION_NAME = "1.2.3";
 
     /**
      * What this release changed, as shown by "What's new" after the update and by
@@ -99,16 +99,18 @@ public final class UpdateChecker implements Runnable {
      * "Update available" page.
      */
     static final String CURRENT_CUSTOM_RELEASE_NOTES =
-            "# Feurstagram 1.2.2\n"
+            "# Feurstagram 1.2.3\n"
             + "\n"
-            + "## Instagram 455\n"
+            + "## Stories dans Messages\n"
+            + "- Regarder une seule story d’une personne qui en a publié plusieurs ne la marque plus comme vue et ne l’envoie plus en fin de plateau.\n"
+            + "\n"
+            + "## Instagram 455 (1.2.2)\n"
             + "- Basé sur Instagram 455.0.0.51.72.\n"
             + "\n"
-            + "## Messages\n"
+            + "## Messages (1.2.2)\n"
             + "- Les Notes bloquées et les stories dans Messages fonctionnent sur tous les comptes, y compris ceux qui recevaient la nouvelle version de l’écran Messages d’Instagram.\n"
-            + "- Stories in Messages : en revenant sur Messages, les stories sont triées comme dans Instagram, et tirer pour rafraîchir recharge aussi les stories.\n"
             + "\n"
-            + "## Publication\n"
+            + "## Publication (1.2.2)\n"
             + "- La légende d’un post n’est plus perdue en ouvrant la musique ou les options de partage en story. Effacer volontairement la légende fonctionne toujours.\n"
             + "\n"
             + "## Mises à jour (1.2.1, incluse ici)\n"

@@ -2,6 +2,14 @@
 
 Tous les changements notables de Feurstagram sont documentés ici.
 
+## [1.2.3] - 2026-11-12
+
+Retour au comportement de la 1.2.0 pour Stories in Messages. Publié sur les deux canaux.
+
+### Corrigés
+
+- **Story vue partiellement marquée comme vue** : depuis la 1.2.2, regarder une seule story d’une personne qui en avait publié plusieurs, puis fermer le lecteur, l’envoyait en fin de plateau comme vue. Le correctif upstream #162 repris en 1.2.2 relançait, à chaque fermeture du lecteur, le contrôleur de données du plateau (qui ne tourne jamais dans Messages chez Instagram) et un retri sans le délai d’Instagram ; ce contrôleur réagissait au retri en rechargeant le plateau depuis le serveur. #162 est retiré en entier : le retour sur Messages et la fermeture du lecteur ne relancent que le contrôleur visuel, comme en 1.2.0, et le tirer-pour-rafraîchir de Messages ne recharge plus le plateau de stories.
+
 ## [1.2.2] - 2026-11-12
 
 Passage à Instagram 455.0.0.51.72 et reprise de correctifs de la release upstream `v455-0-0-51-72` (FeurStagram, jean-voila). Publié sur les deux canaux. La 1.2.1 (refonte du tunnel de mise à jour) n’a pas été publiée seule : elle arrive avec cette version, et ses notes sont reprises dans celles de la 1.2.2.

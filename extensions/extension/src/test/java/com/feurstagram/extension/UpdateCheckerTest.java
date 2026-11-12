@@ -64,6 +64,87 @@ public class UpdateCheckerTest {
         assertNull(UpdateChecker.extractCustomSha256("{}"));
     }
 
+    private static String manifest(int code, String name, String apk) {
+        return "{\"versionCode\": " + code + ", \"versionName\": \"" + name + "\", \"apkUrl\": \"" + apk + "\"}";
+    }
+
+    private static final String STABLE = manifest(15, "1.2.0", "https://x/feurstagram.apk");
+    private static final String OLD_BETA = manifest(14, "1.2.0-beta.1", "https://x/feurstagram-beta.apk");
+    private static final String NEW_BETA = manifest(16, "1.3.0-beta.1", "https://x/feurstagram-beta.apk");
+
+    @Test
+    public void aStableNewerThanTheBetaIsOfferedToBetaUsers() {
+        UpdateChecker.Release release = UpdateChecker.chooseRelease(STABLE, OLD_BETA, true, false);
+        assertEquals(15, release.versionCode);
+        assertFalse(release.beta);
+        assertEquals("https://x/feurstagram.apk", release.apkUrl);
+    }
+
+    @Test
+    public void aNewerBetaWinsOnlyWhenBetaIsAllowed() {
+        UpdateChecker.Release beta = UpdateChecker.chooseRelease(STABLE, NEW_BETA, true, false);
+        assertEquals(16, beta.versionCode);
+        assertTrue(beta.beta);
+        assertEquals("https://x/feurstagram-beta.apk", beta.apkUrl);
+
+        UpdateChecker.Release stable = UpdateChecker.chooseRelease(STABLE, NEW_BETA, false, false);
+        assertEquals(15, stable.versionCode);
+        assertFalse(stable.beta);
+    }
+
+    @Test
+    public void aTieGoesToStable() {
+        String sameCodeBeta = manifest(15, "1.2.0-rc", "https://x/feurstagram-beta.apk");
+        assertFalse(UpdateChecker.chooseRelease(STABLE, sameCodeBeta, true, false).beta);
+    }
+
+    @Test
+    public void oneMissingManifestFallsBackToTheOther() {
+        assertEquals(15, UpdateChecker.chooseRelease(STABLE, null, true, false).versionCode);
+        assertEquals(15, UpdateChecker.chooseRelease(STABLE, "not json", true, false).versionCode);
+        assertEquals(16, UpdateChecker.chooseRelease(null, NEW_BETA, true, false).versionCode);
+        assertNull(UpdateChecker.chooseRelease(null, NEW_BETA, false, false));
+        assertNull(UpdateChecker.chooseRelease(null, null, true, false));
+    }
+
+    @Test
+    public void aReleaseKnowsWhichChannelSettingChoseIt() {
+        UpdateChecker.Release beta = UpdateChecker.chooseRelease(STABLE, NEW_BETA, true, false);
+        // Beta turned off afterwards: the beta build is neither current nor allowed.
+        assertFalse(beta.matchesChannel(false));
+        assertFalse(beta.isAllowed(false));
+        assertTrue(beta.isAllowed(true));
+
+        UpdateChecker.Release stable = UpdateChecker.chooseRelease(STABLE, NEW_BETA, false, false);
+        // Beta turned on afterwards: stable stays installable but must be re-resolved.
+        assertTrue(stable.isAllowed(true));
+        assertFalse(stable.matchesChannel(true));
+        assertTrue(stable.matchesChannel(false));
+    }
+
+    @Test
+    public void onlyAHigherVersionCodeThanTheInstalledBuildIsNewer() {
+        int installed = UpdateChecker.CURRENT_CUSTOM_VERSION_CODE;
+        assertFalse(UpdateChecker.chooseRelease(manifest(installed, "same", "https://x/a.apk"), null, false, false)
+                .isNewerThanInstalled());
+        assertTrue(UpdateChecker.chooseRelease(manifest(installed + 1, "next", "https://x/a.apk"), null, false, false)
+                .isNewerThanInstalled());
+    }
+
+    @Test
+    public void committedBetaChannelIgnoresDrafts() {
+        FakePrefs prefs = FakePrefs.install();
+        try {
+            Config.setPendingBlocked("beta_updates", true);
+            assertTrue(Config.isBetaUpdatesEnabled());
+            assertFalse(Config.isBetaUpdatesCommitted());
+            Config.applyPendingChanges();
+            assertTrue(Config.isBetaUpdatesCommitted());
+        } finally {
+            FakePrefs.uninstall();
+        }
+    }
+
     @Test
     public void embeddedReleaseNotesDescribeTheRunningVersionInSections() {
         String notes = UpdateChecker.CURRENT_CUSTOM_RELEASE_NOTES;

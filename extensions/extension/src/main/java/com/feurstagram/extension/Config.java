@@ -246,6 +246,16 @@ public final class Config {
         return getBlocked("beta_updates", false);
     }
 
+    /**
+     * The update channel the updater acts on: the written preference, never a
+     * draft. A switch flipped on the settings page and then dropped with Back
+     * must not have picked a release, or stopped one, in the meantime.
+     */
+    public static boolean isBetaUpdatesCommitted() {
+        SharedPreferences prefs = prefs();
+        return prefs != null && prefs.getBoolean("beta_updates", false);
+    }
+
     /** Privacy mode blocks telemetry and tracking endpoints in addition to the normal content filters. */
     public static boolean isPrivacyModeEnabled() {
         return getBlocked("privacy_mode", false);

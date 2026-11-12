@@ -3,11 +3,19 @@
   "tested": [
     {
       "instagram": "454.0.0.54.77",
-      "feurstagram": "1.2.0-beta.1",
-      "date": "2026-11-10",
+      "feurstagram": "1.2.1",
+      "date": "2026-11-12",
       "status": "ok",
       "missingResources": [],
       "notes": "Reference build. All 14 patches apply."
+    },
+    {
+      "instagram": "455.0.0.51.72",
+      "notes": "Patches apply; not yet tested on a device.",
+      "feurstagram": "1.2.2",
+      "date": "2026-11-12",
+      "missingResources": [],
+      "status": "ok"
     }
   ]
 }

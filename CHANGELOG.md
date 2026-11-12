@@ -2,6 +2,60 @@
 
 Tous les changements notables de Feurstagram sont documentés ici.
 
+## [1.2.2] - 2026-11-12
+
+Passage à Instagram 455.0.0.51.72 et reprise de correctifs de la release upstream `v455-0-0-51-72` (FeurStagram, jean-voila). Publié sur les deux canaux. La 1.2.1 (refonte du tunnel de mise à jour) n’a pas été publiée seule : elle arrive avec cette version, et ses notes sont reprises dans celles de la 1.2.2.
+
+### Corrigés
+
+- **Écran Messages selon le compte** (upstream #169, #165, #144) : Instagram attribue à certains comptes un écran Messages entièrement en Compose, qui ne passe pas par la liste que modifient les patchs. Les Notes bloquées y restaient visibles et Stories in Messages n’y apparaissait pas. L’écran classique est maintenant choisi dès que les Notes sont bloquées ou que Stories in Messages est activé ; les mises à jour de liste avec callback sont aussi couvertes.
+- **Stories in Messages** (upstream #162) : le cycle de vie de l’inbox est transmis au contrôleur de données du plateau en plus du contrôleur visuel ; le retour sur Messages relance le tri natif des stories, et tirer pour rafraîchir recharge le plateau sans recharger le fil.
+- **Légende des posts** (upstream #161) : nouveau patch « Preserve post caption », qui enregistre chaque modification de légende dans le brouillon avant l’ouverture de la musique ou des options de story.
+
+### Modifiés
+
+- Base Instagram 455.0.0.51.72 : paramètres d’ouverture des stories acceptant l’argument ajouté, accès caméra depuis Messages suivant le contrôleur de panneaux qu’Instagram a sorti de `onTabChanged`. Si le test d’onglet disparaît, seul le pont caméra est sauté, comme avant.
+
+Non repris : le rappel du compte officiel (#167), désactivé dans ce fork, et les outils du pont de debug.
+
+## [1.2.1] - 2026-11-12
+
+Correctif du tunnel de mise à jour, publié sur les deux canaux : `version.json` et `version-beta.json` pointent vers le même APK, pour que les testeurs bloqués sur 1.2.0-beta.1 (dont l’ancien code ne lit que le manifeste bêta) reçoivent aussi cette version.
+
+### Corrigés
+
+- Canal bêta : le manifeste bêta remplaçait le stable au lieu de s’y ajouter, si bien qu’une stable plus récente que la dernière bêta n’était jamais proposée. La version la plus haute des canaux autorisés gagne désormais, le stable en cas d’égalité.
+- Une seule mise à jour à la fois, de la demande jusqu’à la réponse finale d’Android : elle n’est plus considérée comme terminée dès l’envoi à l’installeur, ce qui la faisait reproposer et permettait à une ancienne session d’annuler la nouvelle.
+- La confirmation d’installation arrivée pendant que l’app était en arrière-plan (refusée en silence par Android 10+) s’affiche au retour ; « Check for updates » ou « Update » réaffichent la mise à jour en cours au lieu d’en lancer une autre.
+- Le canal est celui du réglage enregistré, pas d’un brouillon de la page de réglages ; une version choisie sous l’autre réglage est revérifiée, et une bêta s’arrête si la bêta est désactivée en cours de route.
+- Au lancement, les restes d’une mise à jour interrompue (session d’installation, notification, APK partiel) sont nettoyés.
+- Une page « Update available » dont l’activité avait été détruite bloquait les propositions suivantes.
+
+## [1.2.0] - 2026-11-12
+
+Version stable du lancement de la vague Focus, avec les mêmes nouveautés que la beta mais livrées sur le canal officiel.
+
+### Ajoutés
+
+- **Focus** : sessions de 15 minutes à 2 heures et créneaux hebdomadaires (jusqu’à 3) qui masquent un ensemble choisi de surfaces par-dessus les réglages. Une session ne peut être ni arrêtée ni raccourcie, seulement prolongée ; le profil et le planning sont figés tant que le focus tourne. La fin est mesurée sur l’horloge depuis le démarrage : avancer l’heure du téléphone ne l’arrête pas.
+- **Presets** : quatre presets prêts à l’emploi (Messages et Stories seulement, Social sain, Fil propre, Confidentialité d’abord) et jusqu’à 8 presets personnels. Chaque application montre d’abord la liste exacte des changements.
+- **Sauvegarde** : export de tous les réglages, du planning de focus et des presets (copie ou partage), import avec aperçu des changements. Le verrou permanent et un focus en cours restent appliqués.
+- **Blocages plus fins** : « Suggested posts in the feed », « Suggested accounts in the story tray » et « Sponsored posts in the feed » se règlent séparément des suggestions et publicités ailleurs. Non réglés, ils suivent leur réglage parent.
+- **Compatibilité** : page qui montre la version d’Instagram et si elle a été testée, les identifiants de vues disparus, les points d’entrée actifs et les hiders désactivés après erreur, avec un rapport copiable. Un toast prévient une fois quand Instagram passe à une version non testée.
+- **Traçabilité** : l’APK embarque le commit git et sa date ; `scripts/release-check.sh` vérifie tout avant publication et produit l’empreinte SHA-256 et un manifeste de release.
+- Tests unitaires sur une configuration simulée (verrou permanent, focus, presets, import, registre des réglages, cohérence de release) et CI GitHub Actions.
+
+### Modifiés
+
+- Les lignes verrouillées disent pourquoi (« Frozen by the permanent lock… », « Hidden by focus until 14:30… ») et l’expliquent au toucher.
+- La confirmation du verrou permanent liste exactement ce qui sera figé ; un bandeau « Status » en tête des réglages rappelle le verrou, un focus en cours et les problèmes de compatibilité.
+- Tous les identifiants de vues Instagram sont centralisés et mis en cache (la recherche par nom n’est plus refaite à chaque passe de layout).
+- Les hiders de vues sont protégés : une erreur répétée désactive le hider concerné au lieu de risquer un crash d’Instagram.
+
+### Corrigés
+
+- Activer le verrou permanent avec des changements non validés les écrivait sans redémarrer l’app : ils ne s’appliquaient qu’au lancement suivant.
+
 ## [1.2.0-beta.1] - 2026-11-10 (early access)
 
 Préversion publiée sur le canal bêta (`version-beta.json`), pas sur le canal stable.

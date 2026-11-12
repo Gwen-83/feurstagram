@@ -88,8 +88,8 @@ public final class UpdateChecker implements Runnable {
      * other way kept offering itself (issue: "Update available" to the version
      * already running).
      */
-    static final int CURRENT_CUSTOM_VERSION_CODE = 14;
-    static final String CURRENT_CUSTOM_VERSION_NAME = "1.2.0-beta.1";
+    static final int CURRENT_CUSTOM_VERSION_CODE = 17;
+    static final String CURRENT_CUSTOM_VERSION_NAME = "1.2.2";
 
     /**
      * What this release changed, as shown by "What's new" after the update and by
@@ -99,35 +99,24 @@ public final class UpdateChecker implements Runnable {
      * "Update available" page.
      */
     static final String CURRENT_CUSTOM_RELEASE_NOTES =
-            "# Feurstagram 1.2.0-beta.1 (early access)\n"
+            "# Feurstagram 1.2.2\n"
             + "\n"
-            + "Version de test, proposée uniquement aux personnes qui ont activé « Early-access beta builds ». Si quelque chose ne va pas : Settings › Compatibility › Copy report, et envoie le rapport.\n"
+            + "## Instagram 455\n"
+            + "- Basé sur Instagram 455.0.0.51.72.\n"
             + "\n"
-            + "## Focus\n"
-            + "- Nouvelle section Focus : une session de 15 minutes à 2 heures masque Home feed, Explore, Reels, suggestions, pubs et le bouton de notifications par-dessus tes réglages.\n"
-            + "- Une session ne peut être ni arrêtée ni raccourcie, seulement prolongée.\n"
-            + "- Planning hebdomadaire : jusqu’à 3 créneaux (tous les jours, semaine ou week-end, avec heures de début et de fin, y compris de nuit).\n"
-            + "- Tu choisis ce que le focus masque ; ce choix et le planning sont figés pendant qu’il tourne.\n"
+            + "## Messages\n"
+            + "- Les Notes bloquées et les stories dans Messages fonctionnent sur tous les comptes, y compris ceux qui recevaient la nouvelle version de l’écran Messages d’Instagram.\n"
+            + "- Stories in Messages : en revenant sur Messages, les stories sont triées comme dans Instagram, et tirer pour rafraîchir recharge aussi les stories.\n"
             + "\n"
-            + "## Presets et sauvegarde\n"
-            + "- Quatre presets prêts à l’emploi : Messages et Stories seulement, Social sain, Fil propre, Confidentialité d’abord.\n"
-            + "- Jusqu’à 8 presets personnels : enregistre tes réglages actuels sous un nom et réapplique-les plus tard.\n"
-            + "- Avant chaque application, la liste exacte des changements s’affiche.\n"
-            + "- Backup : copie ou partage de tous tes réglages, et import avec aperçu (par exemple vers un autre téléphone).\n"
+            + "## Publication\n"
+            + "- La légende d’un post n’est plus perdue en ouvrant la musique ou les options de partage en story. Effacer volontairement la légende fonctionne toujours.\n"
             + "\n"
-            + "## Blocages plus fins\n"
-            + "- Les suggestions du fil, les comptes suggérés dans le plateau de stories et les publicités du fil se règlent séparément.\n"
-            + "- Blocked surfaces est rangé par endroit : Feed, Stories, Reels et Explore, Messages, ailleurs.\n"
-            + "\n"
-            + "## Verrou permanent\n"
-            + "- Chaque réglage verrouillé dit pourquoi : verrou permanent ou focus en cours, avec l’heure de fin.\n"
-            + "- La confirmation du verrou liste exactement ce qui sera figé.\n"
-            + "- Correction : activer le verrou avec des changements en attente redémarre maintenant l’app pour les appliquer.\n"
-            + "\n"
-            + "## Compatibilité\n"
-            + "- Nouvelle page Compatibility : version d’Instagram, fonctions actives, éléments disparus de l’interface, avec un rapport à copier.\n"
-            + "- Un message prévient une fois quand Instagram passe à une version non testée.\n"
-            + "- Une partie de l’interface qu’Instagram aurait modifiée est désactivée proprement au lieu de faire planter l’app.";
+            + "## Mises à jour (1.2.1, incluse ici)\n"
+            + "- Avec « Early-access beta builds », une version stable plus récente que la dernière beta est maintenant proposée.\n"
+            + "- Une mise à jour en attente de confirmation n’est plus proposée une deuxième fois, et deux mises à jour ne peuvent plus se lancer en même temps.\n"
+            + "- Quitter la page ou mettre l’app en arrière-plan ne perd plus la mise à jour : la confirmation d’Android s’affiche au retour, et « Check for updates » réaffiche la mise à jour en cours.\n"
+            + "- Désactiver la beta arrête une mise à jour beta en cours et propose la version stable. Le réglage ne compte qu’une fois validé avec Done.\n"
+            + "- Une installation interrompue est nettoyée au lancement suivant : plus de notification bloquée ni de demande d’installation fantôme.";
 
     /** Action prefix for the per-session PackageInstaller status callback. */
     private static final String INSTALL_ACTION = "com.feurstagram.extension.INSTALL_STATUS";
@@ -136,18 +125,20 @@ public final class UpdateChecker implements Runnable {
     private static final String UPDATE_FILE_NAME = "feurstagram-update.apk";
 
     private static boolean launchWatcherInstalled;
+    private static boolean leftoversDiscarded;
     private static final AtomicBoolean automaticCheckRunning = new AtomicBoolean();
     private static WeakReference<Activity> foregroundActivity = new WeakReference<>(null);
-    private static WeakReference<Dialog> availablePrompt = new WeakReference<>(null);
     private static boolean whatsNewChecked;
 
     /**
-     * One update at a time, process-wide. Without this a second run can create a
-     * second installer session, and Android then queues a second confirmation
-     * dialog behind the first — which is what made an install look like it failed
-     * right after succeeding.
+     * The "Update available" page on screen, the release it offers and the
+     * activity that hosts it. Main thread only. The host is kept because a dialog
+     * whose activity was destroyed still answers {@code isShowing() == true}: the
+     * page then blocked every later offer until it was garbage-collected.
      */
-    private static volatile boolean updateInFlight;
+    private static WeakReference<Dialog> availablePrompt = new WeakReference<>(null);
+    private static WeakReference<Activity> availablePromptHost = new WeakReference<>(null);
+    private static Release availableRelease;
 
     private final Context context;
     /** Manual checks always run and report the outcome (up-to-date / failure). */
@@ -164,6 +155,7 @@ public final class UpdateChecker implements Runnable {
         Activity activity = (Activity) context;
         launchWatcherInstalled = true;
         foregroundActivity = new WeakReference<>(activity);
+        discardLeftovers(activity.getApplicationContext());
         activity.getApplication().registerActivityLifecycleCallbacks(new LaunchWatcher(activity));
         checkAutomatically(activity);
     }
@@ -195,6 +187,9 @@ public final class UpdateChecker implements Runnable {
 
         @Override public void onActivityResumed(Activity activity) {
             foregroundActivity = new WeakReference<>(activity);
+            // An install confirmation that arrived while the app was in the
+            // background is shown now that there is a screen to show it from.
+            Updater.onForeground(activity);
             if (checkOnResume) {
                 checkOnResume = false;
                 checkAutomatically(activity);
@@ -210,7 +205,18 @@ public final class UpdateChecker implements Runnable {
             if (started.isEmpty() && !activity.isChangingConfigurations()) foreground = false;
         }
 
-        @Override public void onActivityDestroyed(Activity activity) { started.remove(activity); }
+        @Override public void onActivityDestroyed(Activity activity) {
+            started.remove(activity);
+            // Pages die with their activity; forget them so they neither leak
+            // nor keep claiming to be on screen.
+            Updater.onHostDestroyed(activity);
+            if (availablePromptHost.get() == activity) {
+                Dialog prompt = availablePrompt.get();
+                forgetPrompt();
+                dismissQuietly(prompt);
+            }
+        }
+
         @Override public void onActivityCreated(Activity activity, Bundle state) {}
         @Override public void onActivitySaveInstanceState(Activity activity, Bundle state) {}
     }
@@ -218,16 +224,25 @@ public final class UpdateChecker implements Runnable {
     /**
      * Run an on-demand check (from the settings menu), regardless of the
      * auto-update toggle or whether a check already ran this process. Always
-     * tells the user the result.
+     * tells the user the result. With an update already under way it brings that
+     * one back (its progress page, or Android's install confirmation) instead of
+     * starting a second.
      */
     public static void checkNow(Context context) {
         if (context == null) return;
-        Toast.makeText(context, "Checking for updates…", Toast.LENGTH_SHORT).show();
-        new Thread(new UpdateChecker(context, true)).start();
-    }
-
-    private static String currentUpdateJsonUrl() {
-        return Config.isBetaUpdatesEnabled() ? BETA_UPDATE_JSON_URL : STABLE_UPDATE_JSON_URL;
+        discardLeftovers(context.getApplicationContext());
+        Updater running = Updater.live();
+        if (running != null) {
+            running.reattach(context);
+            return;
+        }
+        // The channel is the written preference: a beta switch flipped on the page
+        // only counts once Done writes it. Say so rather than check the "wrong" one.
+        boolean draftDiffers = Config.isBetaUpdatesEnabled() != Config.isBetaUpdatesCommitted();
+        Toast.makeText(context, draftDiffers
+                ? "Checking for updates… The beta setting applies after Done."
+                : "Checking for updates…", Toast.LENGTH_SHORT).show();
+        new Thread(new UpdateChecker(context, true), "FeurStagram-update-check").start();
     }
 
     private static boolean hasUsableReleaseMetadata(String body) {
@@ -274,21 +289,58 @@ public final class UpdateChecker implements Runnable {
     }
 
     /**
-     * The manifest: the beta one when beta builds are allowed, else the stable
-     * one. A beta manifest that is missing (404: no beta is out), unreachable or
-     * unusable falls back to the stable one rather than failing the whole check,
-     * which used to leave "Early-access beta builds" users without any update.
+     * One manifest read as a release, every field from that same body so the
+     * version, the APK and its checksum can never come from different channels.
+     * Null when the body is missing or unusable.
      */
-    private static String fetchUpdateJson() throws Exception {
-        String preferred = currentUpdateJsonUrl();
-        if (STABLE_UPDATE_JSON_URL.equals(preferred)) return fetch(preferred);
+    static Release parseRelease(String body, boolean beta, boolean betaAllowed, boolean clone) {
+        if (!hasUsableReleaseMetadata(body)) return null;
+        return new Release(extractCustomVersionCode(body), extractCustomVersionName(body),
+                extractCustomReleaseNotes(body), apkUrlFor(body, clone), -1L,
+                extractCustomSha256(body), beta, betaAllowed);
+    }
+
+    /**
+     * The one release to offer. The stable channel is always a candidate; the
+     * beta one is an extra candidate when beta builds are allowed, never a
+     * replacement: the highest version code wins, and a tie goes to stable. A
+     * beta manifest left behind by a newer stable (beta 1.2.0-beta.1 while
+     * stable is at 1.2.0) used to hide that stable from beta users entirely.
+     */
+    static Release chooseRelease(String stableBody, String betaBody, boolean betaAllowed, boolean clone) {
+        Release stable = parseRelease(stableBody, false, betaAllowed, clone);
+        Release beta = betaAllowed ? parseRelease(betaBody, true, true, clone) : null;
+        if (beta != null && (stable == null || beta.versionCode > stable.versionCode)) return beta;
+        return stable;
+    }
+
+    /**
+     * Fetch the manifests of the allowed channels and choose between them. One
+     * unreachable manifest does not fail the check when the other answered (a
+     * missing beta manifest is the normal state between betas). Null when every
+     * manifest that answered was unusable.
+     */
+    private static Release fetchRelease(boolean betaAllowed, boolean clone) throws Exception {
+        String stableBody = null;
+        String betaBody = null;
+        Exception failure = null;
         try {
-            String body = fetch(preferred);
-            if (hasUsableReleaseMetadata(body)) return body;
-        } catch (Exception beta) {
-            Log.i(LOG_TAG, "beta manifest unavailable, using stable: " + beta);
+            stableBody = fetch(STABLE_UPDATE_JSON_URL);
+        } catch (Exception e) {
+            failure = e;
+            Log.i(LOG_TAG, "stable manifest unavailable: " + e);
         }
-        return fetch(STABLE_UPDATE_JSON_URL);
+        if (betaAllowed) {
+            try {
+                betaBody = fetch(BETA_UPDATE_JSON_URL);
+            } catch (Exception e) {
+                if (failure == null) failure = e;
+                Log.i(LOG_TAG, "beta manifest unavailable: " + e);
+            }
+        }
+        Release release = chooseRelease(stableBody, betaBody, betaAllowed, clone);
+        if (release == null && stableBody == null && betaBody == null && failure != null) throw failure;
+        return release;
     }
 
     /** Logcat tag of the update flow: {@code adb logcat -s FeurUpdate}. */
@@ -298,35 +350,28 @@ public final class UpdateChecker implements Runnable {
     public void run() {
         Handler ui = new Handler(Looper.getMainLooper());
         try {
-            String body = fetchUpdateJson();
-
-            String versionName = extractCustomVersionName(body);
-            int versionCode = extractCustomVersionCode(body);
-            String apkUrl = apkUrlFor(body, isCloneBuild());
-            String sha256 = extractCustomSha256(body);
-            String notes = extractCustomReleaseNotes(body);
-            if (versionName == null || versionCode <= 0) {
-                Log.w(LOG_TAG, "manifest unusable: " + (body == null ? "null" : body.substring(0, Math.min(120, body.length()))));
+            // Snapshot of the channel this check answers for. The release carries
+            // it, and is dropped wherever it no longer matches the preference.
+            boolean betaAllowed = Config.isBetaUpdatesCommitted();
+            Release release = fetchRelease(betaAllowed, isCloneBuild(context));
+            if (release == null) {
+                Log.w(LOG_TAG, "manifest unusable");
                 if (manual) ui.post(() -> toast("Update check failed"));
                 return;
             }
-            Log.i(LOG_TAG, "remote " + versionName + " (" + versionCode + "), installed "
+            Log.i(LOG_TAG, "remote " + release.tag + " (" + release.versionCode + ", "
+                    + (release.beta ? "beta" : "stable") + "), installed "
                     + CURRENT_CUSTOM_VERSION_NAME + " (" + CURRENT_CUSTOM_VERSION_CODE + ")"
-                    + (apkUrl == null ? ", no installable asset" : ""));
+                    + (release.apkUrl == null ? ", no installable asset" : ""));
 
-            if (versionCode > CURRENT_CUSTOM_VERSION_CODE) {
+            if (release.isNewerThanInstalled()) {
                 ui.post(() -> {
                     Context target = manual ? context : foregroundActivity.get();
-                    if (target instanceof Activity
-                            && !((Activity) target).isFinishing() && !((Activity) target).isDestroyed()) {
-                        showPrompt(target, new Release(versionName, notes, apkUrl, -1L, sha256),
-                                CURRENT_CUSTOM_VERSION_NAME);
-                    }
+                    if (isAlive(target)) offer((Activity) target, release, manual);
                 });
             } else if (manual) {
-                final String remote = versionName;
                 ui.post(() -> toast("FeurStagram is up to date (" + CURRENT_CUSTOM_VERSION_NAME
-                        + ", server offers " + remote + ")"));
+                        + ", server offers " + release.tag + ")"));
             }
         } catch (Throwable t) {
             Log.w(LOG_TAG, "update check failed", t);
@@ -336,6 +381,86 @@ public final class UpdateChecker implements Runnable {
                 automaticCheckRunning.set(false);
                 if (DebugBridge.isNetworkTraceEnabled()) Log.i("FeurUpdate", "automatic check finished");
             }
+        }
+    }
+
+    /**
+     * Show a release found by a check, unless it is no longer the answer. Main
+     * thread. An update already under way always wins: an automatic check stays
+     * silent, a manual one brings that update back on screen.
+     */
+    private static void offer(Activity activity, Release release, boolean manual) {
+        Updater running = Updater.live();
+        if (running != null) {
+            if (manual) running.reattach(activity);
+            return;
+        }
+        if (!release.matchesChannel(Config.isBetaUpdatesCommitted())) {
+            // The channel changed while the manifests were in flight: this result
+            // answers a question nobody asks anymore. Ask the current one.
+            new Thread(new UpdateChecker(activity, manual), "FeurStagram-update-check").start();
+            return;
+        }
+        if (!release.isNewerThanInstalled()) return;
+        Dialog existing = availablePrompt.get();
+        if (existing != null && existing.isShowing()) {
+            Release shown = availableRelease;
+            if (shown != null && shown.versionCode >= release.versionCode
+                    && shown.betaAllowed == release.betaAllowed) {
+                return; // the page on screen already offers this (or better)
+            }
+            forgetPrompt();
+            dismissQuietly(existing);
+        }
+        showPrompt(activity, release, CURRENT_CUSTOM_VERSION_NAME);
+    }
+
+    private static boolean isAlive(Context context) {
+        return context instanceof Activity
+                && !((Activity) context).isFinishing() && !((Activity) context).isDestroyed();
+    }
+
+    private static void dismissQuietly(Dialog dialog) {
+        if (dialog == null) return;
+        try {
+            dialog.dismiss();
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void forgetPrompt() {
+        availablePrompt.clear();
+        availablePromptHost.clear();
+        availableRelease = null;
+    }
+
+    private static File updateFile(Context app) {
+        File dir = app.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
+        return dir == null ? null : new File(dir, UPDATE_FILE_NAME);
+    }
+
+    /**
+     * Clear what an earlier process of the app left of an update, once per
+     * process and before any update of this one exists. Nothing of it can still
+     * complete: the status receiver and the confirmation intent died with that
+     * process. Left alone, a committed session could re-raise its confirmation
+     * later, the "Updating" notification stayed ongoing with a dead Cancel, and a
+     * partial APK lingered. The automatic check then offers whatever is current
+     * for the channel as it is now.
+     */
+    private static void discardLeftovers(Context app) {
+        if (leftoversDiscarded || app == null) return;
+        leftoversDiscarded = true;
+        if (Updater.live() != null) return;
+        try {
+            Updater.abandonOwnSessions(app.getPackageManager().getPackageInstaller());
+        } catch (Throwable ignored) {
+        }
+        Updater.cancelNotification(app);
+        try {
+            File leftover = updateFile(app);
+            if (leftover != null && leftover.exists()) leftover.delete();
+        } catch (Throwable ignored) {
         }
     }
 
@@ -390,13 +515,18 @@ public final class UpdateChecker implements Runnable {
     }
 
     /** True when this is the side-by-side clone package (see the Clone patch). */
-    private boolean isCloneBuild() {
-        String pkg = context.getPackageName();
+    private static boolean isCloneBuild(Context context) {
+        String pkg = context == null ? null : context.getPackageName();
         return pkg != null && !"com.instagram.android".equals(pkg);
     }
 
-    /** Everything the prompt and the download need about the release on offer. */
-    private static final class Release {
+    /**
+     * Everything the prompt and the download need about the release on offer,
+     * read from one manifest. Immutable: it travels from the check to the
+     * prompt, the download and the install unchanged.
+     */
+    static final class Release {
+        final int versionCode;
         final String tag;
         final String notes;
         /** Trusted (HTTPS) download URL for this build, or null: no in-app install. */
@@ -404,13 +534,36 @@ public final class UpdateChecker implements Runnable {
         final long size;
         /** Expected SHA-256 of the APK, hex, or null when the manifest gives none. */
         final String sha256;
+        /** Read from the beta manifest. */
+        final boolean beta;
+        /** Whether beta builds were allowed when this release was chosen. */
+        final boolean betaAllowed;
 
-        Release(String tag, String notes, String apkUrl, long size, String sha256) {
+        Release(int versionCode, String tag, String notes, String apkUrl, long size, String sha256,
+                boolean beta, boolean betaAllowed) {
+            this.versionCode = versionCode;
             this.tag = tag;
             this.notes = notes;
             this.apkUrl = apkUrl;
             this.size = size;
             this.sha256 = sha256;
+            this.beta = beta;
+            this.betaAllowed = betaAllowed;
+        }
+
+        /** The build constants are the only truth about what is installed. */
+        boolean isNewerThanInstalled() {
+            return versionCode > CURRENT_CUSTOM_VERSION_CODE;
+        }
+
+        /** Chosen under the channel setting that is in force now: still the answer. */
+        boolean matchesChannel(boolean betaAllowedNow) {
+            return betaAllowed == betaAllowedNow;
+        }
+
+        /** May still be installed: a beta build only while beta builds are allowed. */
+        boolean isAllowed(boolean betaAllowedNow) {
+            return !beta || betaAllowedNow;
         }
     }
 
@@ -666,19 +819,17 @@ public final class UpdateChecker implements Runnable {
 
     /** The running release's notes, on demand (the Updates page). */
     public static void showCurrentNotes(Context context) {
-        showWhatsNew(context, CURRENT_CUSTOM_VERSION_NAME, CURRENT_CUSTOM_RELEASE_NOTES, null, null);
+        showWhatsNew(context, CURRENT_CUSTOM_VERSION_NAME, CURRENT_CUSTOM_RELEASE_NOTES, null);
     }
 
     /** Development hook: show the latest release's notes on demand. */
     static void showLatestNotes(final Context context) {
         new Thread(() -> {
             try {
-                String json = fetchUpdateJson();
-                String tag = extractCustomVersionName(json);
-                String notes = extractCustomReleaseNotes(json);
-                if (notes == null) return;
+                Release latest = fetchRelease(Config.isBetaUpdatesCommitted(), isCloneBuild(context));
+                if (latest == null || latest.notes == null) return;
                 new Handler(Looper.getMainLooper())
-                        .post(() -> showWhatsNew(context, tag == null ? "" : tag, notes, null, null));
+                        .post(() -> showWhatsNew(context, latest.tag, latest.notes, null));
             } catch (Throwable ignored) {
             }
         }, "feurstagram-whatsnew-debug").start();
@@ -732,15 +883,16 @@ public final class UpdateChecker implements Runnable {
         return "Update";
     }
 
-    private static void showWhatsNew(Context context, String version, String notes, String apkUrl) {
-        showWhatsNew(context, version, notes, apkUrl, null);
-    }
-
-    private static void showWhatsNew(Context context, String version, String notes, String apkUrl,
-                                     String sha256) {
+    /**
+     * @param offer the release this page can install (from "Details" of an
+     *              available update), or null for notes only. It is handed to the
+     *              updater as is, with its version and channel.
+     */
+    private static void showWhatsNew(Context context, String version, String notes, Release offer) {
         if (context == null) return;
         final List<String> sections = splitReleaseSections(notes);
         final int[] index = {0};
+        final String apkUrl = offer == null ? null : offer.apkUrl;
         final String primaryAction = whatsNewPrimaryActionLabel(apkUrl);
         final boolean hasUpdateAction = apkUrl != null && !apkUrl.trim().isEmpty();
 
@@ -810,7 +962,7 @@ public final class UpdateChecker implements Runnable {
                             return;
                         }
                         dialog.dismiss();
-                        Updater.start(context, new Release(version, notes, apkUrl, -1L, sha256));
+                        Updater.start(context, offer);
                     });
                     page.addAction(update);
                 } else {
@@ -831,17 +983,15 @@ public final class UpdateChecker implements Runnable {
 
     // --- "Update available" page ----------------------------------------------
 
-    private static void showPrompt(Context context, Release release, String installed) {
+    private static void showPrompt(Activity context, Release release, String installed) {
         try {
-            Dialog existing = availablePrompt.get();
-            if (updateInFlight || (existing != null && existing.isShowing())) return;
             Settings.Page page = Settings.newPage(context);
             Settings.addPageTitle(page, "Update available",
                     "FeurStagram " + release.tag + "  ·  you have " + installed);
 
             final Dialog dialog = Settings.newPageDialog(context, page.root);
             dialog.setOnDismissListener(d -> {
-                if (availablePrompt.get() == dialog) availablePrompt.clear();
+                if (availablePrompt.get() == dialog) forgetPrompt();
             });
 
             if (release.notes != null) {
@@ -874,7 +1024,7 @@ public final class UpdateChecker implements Runnable {
             details.setOnClickListener(v -> {
                 dialog.dismiss();
                 if (release.notes != null) {
-                    showWhatsNew(context, release.tag, release.notes, release.apkUrl, release.sha256);
+                    showWhatsNew(context, release.tag, release.notes, canInstall ? release : null);
                 }
             });
             page.addAction(details);
@@ -904,6 +1054,8 @@ public final class UpdateChecker implements Runnable {
 
             dialog.show();
             availablePrompt = new WeakReference<>(dialog);
+            availablePromptHost = new WeakReference<>(context);
+            availableRelease = release;
         } catch (Throwable ignored) {
         }
     }
@@ -978,9 +1130,18 @@ public final class UpdateChecker implements Runnable {
     // --- Download + install -------------------------------------------------
 
     /**
-     * Owns one update attempt: the progress card, the download thread, and the
-     * handover to {@link PackageInstaller}. One instance exists at a time, guarded
-     * by {@link #updateInFlight}.
+     * One update attempt, from the tap on Update to Android's final verdict on
+     * the install, and the single source of truth about it: at most one exists
+     * per process ({@link #current}), and it is released only by a terminal
+     * outcome — cancel, failure, the channel turning it down, or the installer's
+     * final status. It owns the download thread, the notification, the installer
+     * session and the confirmation; the progress page is only a view of it, which
+     * can be closed, lost with its activity and attached again.
+     *
+     * It used to end at {@code session.commit()}, before the user had answered
+     * Android: the next check offered the same update again, and that second
+     * attempt abandoned the first session, whose late "aborted" status then
+     * cleared the in-flight flag of the second.
      */
     private static final class Updater {
 
@@ -989,128 +1150,242 @@ public final class UpdateChecker implements Runnable {
         private static final String CHANNEL_ID = "feurstagram_update";
         private static final String CANCEL_ACTION = "com.feurstagram.extension.UPDATE_CANCEL";
 
-        private final Context context;
+        private enum Phase { DOWNLOADING, STAGING, AWAITING_CONFIRMATION }
+
+        private static final Object LOCK = new Object();
+        /** The attempt of this process, or null. Guarded by {@link #LOCK}. */
+        private static Updater current;
+
         private final Context app;
         private final Release release;
         private final Handler ui = new Handler(Looper.getMainLooper());
 
+        private volatile Phase phase = Phase.DOWNLOADING;
+        private volatile boolean cancelled;
+        /** The committed installer session, or -1 before the commit. */
+        private volatile int sessionId = -1;
+        private volatile BroadcastReceiver cancelReceiver;
+        private volatile BroadcastReceiver installReceiver;
+        private long lastNotified;
+
+        // Last known progress, so a page attached later starts where the download is.
+        private volatile String statusText = "Starting download…";
+        private volatile String detailText = "";
+        private volatile int permille = -1;
+
+        // Main thread only.
+        private Activity host;
         private Dialog dialog;
         private ProgressBar bar;
         private TextView status;
         private TextView detail;
-
-        private BroadcastReceiver cancelReceiver;
-        private long lastNotified;
-
-        private volatile boolean cancelled;
+        /** Android's confirmation for the committed session, once it asked for it. */
+        private Intent confirmIntent;
+        private boolean confirmLaunched;
 
         private Updater(Context context, Release release) {
-            this.context = context;
             this.app = context.getApplicationContext();
             this.release = release;
+            this.detailText = release.size > 0 ? "0 B / " + human(release.size) : "";
         }
 
+        /**
+         * Start an update, or bring back the one already under way: the same
+         * release tapped again, from another page or another activity, never
+         * creates a second download or a second session. Main thread.
+         */
         static void start(Context context, Release release) {
-            if (updateInFlight) {
-                Toast.makeText(context, "An update is already in progress", Toast.LENGTH_SHORT).show();
+            Updater running = live();
+            if (running != null) {
+                running.reattach(context);
                 return;
             }
-            updateInFlight = true;
+            if (!release.isNewerThanInstalled()) return;
+            if (!release.matchesChannel(Config.isBetaUpdatesCommitted())) {
+                // Offered under the other channel setting: it may no longer be the
+                // release to install (or be allowed at all). Ask again.
+                Toast.makeText(context, "Update channel changed, checking again…", Toast.LENGTH_SHORT).show();
+                new Thread(new UpdateChecker(context, true), "FeurStagram-update-check").start();
+                return;
+            }
             Updater updater = new Updater(context, release);
+            synchronized (LOCK) {
+                current = updater;
+            }
             updater.registerCancelAction();
-            updater.showProgressPage();
+            updater.attachPage(context);
             new Thread(updater::download, "feurstagram-update").start();
         }
 
-        /** Tear down everything on-screen and in the shade. */
-        private void finish() {
-            updateInFlight = false;
-            try {
-                NotificationManager manager = app.getSystemService(NotificationManager.class);
-                if (manager != null) manager.cancel(NOTIFICATION_ID);
-            } catch (Throwable ignored) {
+        /**
+         * The attempt under way, if any. One waiting on a session that no longer
+         * exists (its final status never reached us) is closed here rather than
+         * blocking every later update. Main thread.
+         */
+        static Updater live() {
+            Updater attempt;
+            synchronized (LOCK) {
+                attempt = current;
             }
-            if (cancelReceiver != null) {
-                try {
-                    app.unregisterReceiver(cancelReceiver);
-                } catch (Throwable ignored) {
-                }
-                cancelReceiver = null;
+            if (attempt != null && attempt.phase == Phase.AWAITING_CONFIRMATION && !attempt.sessionAlive()) {
+                Log.i(LOG_TAG, "install session " + attempt.sessionId + " is gone, closing the attempt");
+                attempt.end();
+                return null;
             }
-            ui.post(this::dismissPage);
+            return attempt;
         }
 
-        private void dismissPage() {
-            if (dialog == null) return;
+        /** An activity came to the front: the deferred confirmation can show. */
+        static void onForeground(Activity activity) {
+            Updater attempt;
+            synchronized (LOCK) {
+                attempt = current;
+            }
+            if (attempt != null) attempt.showConfirmation(activity);
+        }
+
+        /** The page dies with its activity; the attempt carries on without it. */
+        static void onHostDestroyed(Activity activity) {
+            Updater attempt;
+            synchronized (LOCK) {
+                attempt = current;
+            }
+            if (attempt != null && attempt.host == activity) attempt.detachPage();
+        }
+
+        private boolean isCurrent() {
+            synchronized (LOCK) {
+                return current == this;
+            }
+        }
+
+        /**
+         * The user asked for this update again (Update, Check for updates): show
+         * where it is. Main thread.
+         */
+        void reattach(Context context) {
+            if (phase == Phase.AWAITING_CONFIRMATION) {
+                if (confirmIntent == null) {
+                    Toast.makeText(context, "Waiting for Android's install prompt…", Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                // The user is back in the app and asking: the confirmation is no
+                // longer in front of them. Same session, same prompt — no new one.
+                confirmLaunched = false;
+                showConfirmation(isAlive(context) ? (Activity) context : foregroundActivity.get());
+                return;
+            }
+            // Moves the page here when it is on another activity (another
+            // instance, another task): the user sees it where they asked.
+            attachPage(context);
+            if (dialog == null) {
+                Toast.makeText(context, "An update is already in progress", Toast.LENGTH_SHORT).show();
+            }
+        }
+
+        /** Close this attempt for good. Idempotent, any thread. */
+        private void end() {
+            synchronized (LOCK) {
+                if (current == this) current = null;
+            }
+            cancelNotification(app);
+            unregister(cancelReceiver);
+            cancelReceiver = null;
+            unregister(installReceiver);
+            installReceiver = null;
+            ui.post(this::detachPage);
+        }
+
+        private void unregister(BroadcastReceiver receiver) {
+            if (receiver == null) return;
             try {
-                dialog.dismiss();
+                app.unregisterReceiver(receiver);
             } catch (Throwable ignored) {
             }
+        }
+
+        private void detachPage() {
+            Dialog d = dialog;
             dialog = null;
             bar = null;
             status = null;
             detail = null;
+            host = null;
+            dismissQuietly(d);
         }
 
         // --- the progress page ---
 
-        private void showProgressPage() {
+        /** Show the progress page on {@code context}, at the current progress. Main thread. */
+        private void attachPage(Context context) {
+            if (!isAlive(context) || phase == Phase.AWAITING_CONFIRMATION) return;
+            if (dialog != null) {
+                if (dialog.isShowing() && host == context) return;
+                detachPage();
+            }
+            Activity activity = (Activity) context;
             try {
-                Settings.Page page = Settings.newPage(context);
+                Settings.Page page = Settings.newPage(activity);
                 Settings.addPageTitle(page, "Updating FeurStagram",
                         "FeurStagram " + release.tag);
 
-                LinearLayout block = new LinearLayout(context);
+                LinearLayout block = new LinearLayout(activity);
                 block.setOrientation(LinearLayout.VERTICAL);
-                block.setBackground(Settings.roundedRect(Settings.SURFACE_CONTAINER, 24f, context));
-                int pad = Settings.dp(context, 24);
+                block.setBackground(Settings.roundedRect(Settings.SURFACE_CONTAINER, 24f, activity));
+                int pad = Settings.dp(activity, 24);
                 block.setPadding(pad, pad, pad, pad);
-                page.content.addView(block, marginParams(context,
+                page.content.addView(block, marginParams(activity,
                         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, 20));
 
-                status = new TextView(context);
-                status.setText("Starting download…");
-                Settings.titleLarge(status);
-                status.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f);
-                block.addView(status);
+                TextView statusView = new TextView(activity);
+                statusView.setText(cancelled ? "Cancelling…" : statusText);
+                Settings.titleLarge(statusView);
+                statusView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f);
+                block.addView(statusView);
 
-                bar = new ProgressBar(context, null, android.R.attr.progressBarStyleHorizontal);
-                bar.setMax(1000);
-                bar.setIndeterminate(true);
-                bar.setProgressDrawable(progressTrack(context));
-                bar.setIndeterminateTintList(ColorStateList.valueOf(Settings.PRIMARY));
-                block.addView(bar, marginParams(context, ViewGroup.LayoutParams.MATCH_PARENT,
-                        Settings.dp(context, 10), 20));
+                ProgressBar barView = new ProgressBar(activity, null, android.R.attr.progressBarStyleHorizontal);
+                barView.setMax(1000);
+                barView.setProgressDrawable(progressTrack(activity));
+                barView.setIndeterminateTintList(ColorStateList.valueOf(Settings.PRIMARY));
+                int at = permille;
+                barView.setIndeterminate(at < 0);
+                if (at >= 0) barView.setProgress(at);
+                block.addView(barView, marginParams(activity, ViewGroup.LayoutParams.MATCH_PARENT,
+                        Settings.dp(activity, 10), 20));
 
-                detail = new TextView(context);
-                detail.setText(release.size > 0 ? "0 B / " + human(release.size) : "");
-                Settings.body(detail);
-                detail.setPadding(0, Settings.dp(context, 14), 0, 0);
-                block.addView(detail);
+                TextView detailView = new TextView(activity);
+                detailView.setText(detailText);
+                Settings.body(detailView);
+                detailView.setPadding(0, Settings.dp(activity, 14), 0, 0);
+                block.addView(detailView);
 
-                TextView hint = new TextView(context);
+                TextView hint = new TextView(activity);
                 hint.setText("You can leave this page — the download carries on in a notification.");
                 Settings.body(hint);
-                page.content.addView(hint, marginParams(context,
+                page.content.addView(hint, marginParams(activity,
                         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, 20));
 
-                Button cancel = Settings.makeButton(context, "Cancel download", 0, Settings.ON_SURFACE, false);
-                cancel.setBackground(Settings.outlined(context, Settings.OUTLINE_VARIANT));
+                Button cancel = Settings.makeButton(activity, "Cancel download", 0, Settings.ON_SURFACE, false);
+                cancel.setBackground(Settings.outlined(activity, Settings.OUTLINE_VARIANT));
                 cancel.setOnClickListener(v -> requestCancel());
                 page.addAction(cancel);
 
-                Dialog d = Settings.newPageDialog(context, page.root);
+                Dialog d = Settings.newPageDialog(activity, page.root);
                 // Leaving the page only detaches the UI: the thread and the
                 // notification carry the download on.
                 d.setOnCancelListener(x -> {
-                    dismissPage();
-                    if (!cancelled) {
+                    if (dialog == d) detachPage();
+                    if (!cancelled && isCurrent()) {
                         Toast.makeText(app, "Download continues in the notification",
                                 Toast.LENGTH_SHORT).show();
                     }
                 });
                 d.show();
                 dialog = d;
+                bar = barView;
+                status = statusView;
+                detail = detailView;
+                host = activity;
             } catch (Throwable ignored) {
                 // No window to attach to: the download still runs, with the
                 // notification as its only surface.
@@ -1131,6 +1406,7 @@ public final class UpdateChecker implements Runnable {
         // --- the notification the download survives behind ---
 
         private void requestCancel() {
+            if (phase == Phase.AWAITING_CONFIRMATION) return; // Android's prompt owns it now
             cancelled = true;
             ui.post(() -> {
                 if (status != null) status.setText("Cancelling…");
@@ -1140,24 +1416,36 @@ public final class UpdateChecker implements Runnable {
         /** A Cancel the user can reach from the shade once the page is gone. */
         private void registerCancelAction() {
             try {
-                cancelReceiver = new BroadcastReceiver() {
+                BroadcastReceiver receiver = new BroadcastReceiver() {
                     @Override
                     public void onReceive(Context c, Intent intent) {
-                        requestCancel();
+                        if (isCurrent()) requestCancel();
                     }
                 };
                 IntentFilter filter = new IntentFilter(CANCEL_ACTION);
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    app.registerReceiver(cancelReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
+                    app.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED);
                 } else {
-                    app.registerReceiver(cancelReceiver, filter);
+                    app.registerReceiver(receiver, filter);
                 }
+                cancelReceiver = receiver;
             } catch (Throwable ignored) {
                 cancelReceiver = null;
             }
         }
 
+        static void cancelNotification(Context app) {
+            try {
+                NotificationManager manager = app.getSystemService(NotificationManager.class);
+                if (manager != null) manager.cancel(NOTIFICATION_ID);
+            } catch (Throwable ignored) {
+            }
+        }
+
         private void notifyProgress(String text, long done, long total, boolean force) {
+            // Only the live attempt, and only while it downloads or stages: a late
+            // post after the end would leave an ongoing notification nobody clears.
+            if (!isCurrent() || phase == Phase.AWAITING_CONFIRMATION) return;
             long now = android.os.SystemClock.uptimeMillis();
             if (!force && now - lastNotified < 500) return;
             lastNotified = now;
@@ -1195,8 +1483,9 @@ public final class UpdateChecker implements Runnable {
         }
 
         private void setStatus(String text) {
+            statusText = text;
             ui.post(() -> {
-                if (status != null) status.setText(text);
+                if (status != null && !cancelled) status.setText(text);
             });
             notifyProgress(text, 0, 0, true);
         }
@@ -1205,6 +1494,8 @@ public final class UpdateChecker implements Runnable {
             final String text = total > 0
                     ? human(done) + " / " + human(total) + "  ·  " + (done * 100L / total) + "%"
                     : human(done);
+            detailText = text;
+            if (total > 0) permille = (int) (done * 1000L / total);
             ui.post(() -> {
                 if (bar == null || detail == null) return;
                 if (total > 0 && bar.isIndeterminate()) bar.setIndeterminate(false);
@@ -1214,12 +1505,38 @@ public final class UpdateChecker implements Runnable {
             notifyProgress(text, done, total, false);
         }
 
+        private void abort(String message) {
+            end();
+            ui.post(() -> Toast.makeText(app, message, Toast.LENGTH_SHORT).show());
+        }
+
         private void fail(String message) {
-            finish();
+            end();
             ui.post(() -> {
                 Toast.makeText(app, message + " Opening release page…", Toast.LENGTH_LONG).show();
                 openReleasePage(app);
             });
+        }
+
+        /**
+         * Whether this release may still be installed. A beta build stops as soon
+         * as beta builds are turned off, wherever the attempt is, and a fresh
+         * check offers what the stable channel has: the two never mix. A stable
+         * build stays valid when beta is turned on; a newer beta, if any, is
+         * offered once it is in.
+         */
+        private boolean stillAllowed() {
+            if (release.isAllowed(Config.isBetaUpdatesCommitted())) return true;
+            Log.i(LOG_TAG, "beta updates turned off, dropping " + release.tag);
+            end();
+            ui.post(() -> {
+                Toast.makeText(app, "Beta updates are off: update stopped", Toast.LENGTH_LONG).show();
+                Activity front = foregroundActivity.get();
+                if (isAlive(front)) {
+                    new Thread(new UpdateChecker(front, false), "FeurStagram-update-check").start();
+                }
+            });
+            return false;
         }
 
         // --- download ---
@@ -1228,9 +1545,9 @@ public final class UpdateChecker implements Runnable {
             File dest = null;
             HttpURLConnection connection = null;
             try {
-                File dir = app.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
-                if (dir == null) throw new IllegalStateException("no download dir");
-                dest = new File(dir, UPDATE_FILE_NAME);
+                if (!stillAllowed()) return;
+                dest = updateFile(app);
+                if (dest == null) throw new IllegalStateException("no download dir");
                 if (dest.exists() && !dest.delete()) {
                     throw new IllegalStateException("could not clear previous download");
                 }
@@ -1267,8 +1584,7 @@ public final class UpdateChecker implements Runnable {
 
                 if (cancelled) {
                     dest.delete();
-                    finish();
-                    ui.post(() -> Toast.makeText(app, "Update cancelled", Toast.LENGTH_SHORT).show());
+                    abort("Update cancelled");
                     return;
                 }
                 setProgress(done, total > 0 ? total : done);
@@ -1288,6 +1604,7 @@ public final class UpdateChecker implements Runnable {
                 setStatus("Preparing installation…");
                 stage(dest);
             } catch (Throwable t) {
+                Log.w(LOG_TAG, "update download failed", t);
                 if (dest != null) dest.delete();
                 fail("Update download failed.");
             } finally {
@@ -1299,23 +1616,27 @@ public final class UpdateChecker implements Runnable {
 
         /**
          * Write the APK into a {@link PackageInstaller} session and commit it, which
-         * makes Android show its install confirmation.
+         * makes Android ask for its install confirmation.
          *
-         * Any session left over from an earlier attempt is abandoned first. A stale
-         * one re-raises its own confirmation dialog, which is what produced the
-         * second "update failed" prompt right after a successful install.
+         * Any session left over from an earlier attempt is abandoned first: only
+         * one attempt exists, so any other session is stale, and a stale one
+         * re-raises its own confirmation dialog — the second "update failed"
+         * prompt right after a successful install. Cancel and the channel are
+         * checked one last time right before the commit, the last point where the
+         * attempt can still be stopped without asking Android.
          */
         private void stage(File apk) {
+            phase = Phase.STAGING;
             PackageInstaller installer = app.getPackageManager().getPackageInstaller();
-            abandonStaleSessions(installer);
+            abandonOwnSessions(installer);
 
             PackageInstaller.Session session = null;
             boolean committed = false;
             try {
                 PackageInstaller.SessionParams params =
                         new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
-                int sessionId = installer.createSession(params);
-                session = installer.openSession(sessionId);
+                int id = installer.createSession(params);
+                session = installer.openSession(id);
 
                 long length = apk.length();
                 long written = 0;
@@ -1323,7 +1644,7 @@ public final class UpdateChecker implements Runnable {
                      OutputStream out = session.openWrite("feurstagram", 0, length)) {
                     byte[] buffer = new byte[131072];
                     int n;
-                    while ((n = in.read(buffer)) > 0) {
+                    while (!cancelled && (n = in.read(buffer)) > 0) {
                         out.write(buffer, 0, n);
                         written += n;
                         setProgress(written, length);
@@ -1331,24 +1652,45 @@ public final class UpdateChecker implements Runnable {
                     session.fsync(out);
                 }
 
+                if (cancelled) {
+                    session.abandon();
+                    apk.delete();
+                    abort("Update cancelled");
+                    return;
+                }
+                if (!stillAllowed()) {
+                    session.abandon();
+                    apk.delete();
+                    return;
+                }
+
                 setStatus("Waiting for Android's install prompt…");
 
-                String action = INSTALL_ACTION + "." + sessionId;
-                registerInstallReceiver(app, action, apk);
+                String action = INSTALL_ACTION + "." + id;
+                sessionId = id;
+                registerInstallReceiver(action);
+                phase = Phase.AWAITING_CONFIRMATION;
 
                 Intent intent = new Intent(action).setPackage(app.getPackageName());
-                int flags = android.app.PendingIntent.FLAG_UPDATE_CURRENT;
+                int flags = PendingIntent.FLAG_UPDATE_CURRENT;
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    flags |= android.app.PendingIntent.FLAG_MUTABLE;
+                    flags |= PendingIntent.FLAG_MUTABLE;
                 }
-                android.app.PendingIntent pending =
-                        android.app.PendingIntent.getBroadcast(app, sessionId, intent, flags);
+                PendingIntent pending = PendingIntent.getBroadcast(app, id, intent, flags);
                 session.commit(pending.getIntentSender());
                 committed = true;
-                // The card's job ends here: Android's own confirmation takes over.
-                finish();
+
+                // Android's confirmation takes over. The session holds its own copy
+                // of the APK; the page and the notification have done their job.
+                // The attempt itself lives on until the session's final status.
+                apk.delete();
+                cancelNotification(app);
+                unregister(cancelReceiver);
+                cancelReceiver = null;
+                ui.post(this::detachPage);
             } catch (Throwable t) {
-                if (session != null) {
+                Log.w(LOG_TAG, "staging failed", t);
+                if (session != null && !committed) {
                     try {
                         session.abandon();
                     } catch (Throwable ignored) {
@@ -1357,13 +1699,16 @@ public final class UpdateChecker implements Runnable {
                 apk.delete();
                 fail("Install failed.");
             } finally {
-                if (session != null && committed) {
-                    session.close();
+                if (session != null) {
+                    try {
+                        session.close();
+                    } catch (Throwable ignored) {
+                    }
                 }
             }
         }
 
-        private void abandonStaleSessions(PackageInstaller installer) {
+        static void abandonOwnSessions(PackageInstaller installer) {
             try {
                 for (PackageInstaller.SessionInfo info : installer.getMySessions()) {
                     try {
@@ -1372,6 +1717,109 @@ public final class UpdateChecker implements Runnable {
                     }
                 }
             } catch (Throwable ignored) {
+            }
+        }
+
+        private void abandonSession() {
+            if (sessionId < 0) return;
+            try {
+                app.getPackageManager().getPackageInstaller().abandonSession(sessionId);
+            } catch (Throwable ignored) {
+            }
+        }
+
+        /** Whether the committed session still exists (not installed, not abandoned). */
+        private boolean sessionAlive() {
+            if (sessionId < 0) return true;
+            try {
+                return app.getPackageManager().getPackageInstaller().getSessionInfo(sessionId) != null;
+            } catch (Throwable t) {
+                return true;
+            }
+        }
+
+        /**
+         * Bridge Android's install status back to this attempt.
+         *
+         * {@code STATUS_PENDING_USER_ACTION} is taken <em>once</em>: the platform can
+         * re-deliver it, and every delivery used to start another confirmation
+         * activity — the second one surfacing after the first install had already
+         * succeeded, reporting a failure for an APK that was no longer there.
+         */
+        private void registerInstallReceiver(String action) {
+            BroadcastReceiver receiver = new BroadcastReceiver() {
+                @Override
+                public void onReceive(Context c, Intent intent) {
+                    onInstallStatus(intent);
+                }
+            };
+            IntentFilter filter = new IntentFilter(action);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                app.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED);
+            } else {
+                app.registerReceiver(receiver, filter);
+            }
+            installReceiver = receiver;
+        }
+
+        /** Main thread (receivers run there). */
+        private void onInstallStatus(Intent intent) {
+            if (!isCurrent()) return; // a closed attempt: its receiver is already gone
+            int statusCode = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, Integer.MIN_VALUE);
+            if (statusCode == PackageInstaller.STATUS_PENDING_USER_ACTION) {
+                if (confirmIntent != null) return; // never a second confirmation
+                Intent confirm = intent.getParcelableExtra(Intent.EXTRA_INTENT);
+                if (confirm == null) return;
+                confirmIntent = confirm;
+                showConfirmation(foregroundActivity.get());
+                return;
+            }
+            // Terminal status: the attempt is over, whatever it says.
+            end();
+            if (statusCode == PackageInstaller.STATUS_SUCCESS) {
+                try {
+                    Toast.makeText(app, "Update installed. Restarting Instagram…", Toast.LENGTH_LONG).show();
+                } catch (Throwable ignored) {
+                }
+                try {
+                    CacheCleaner.clearAndRestart(app);
+                } catch (Throwable ignored) {
+                }
+                return;
+            }
+            // A cancelled install is a choice, not an error worth a stack of
+            // toasts; anything else gets the platform's own message.
+            String message = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE);
+            Toast.makeText(app,
+                    statusCode == PackageInstaller.STATUS_FAILURE_ABORTED
+                            ? "Update cancelled"
+                            : "Update failed" + (message == null ? "" : ": " + message),
+                    Toast.LENGTH_LONG).show();
+        }
+
+        /**
+         * Hand the session to Android's confirmation, started from the activity
+         * on screen so it sits in the app's own task: leaving the app and coming
+         * back finds it still there. With no activity on screen (the app went to
+         * the background before Android asked) it waits for the next resume —
+         * a start from the background is silently refused since Android 10, which
+         * left the update promised and never asked. Main thread.
+         */
+        private void showConfirmation(Activity activity) {
+            if (phase != Phase.AWAITING_CONFIRMATION || confirmIntent == null || confirmLaunched) return;
+            if (!release.isAllowed(Config.isBetaUpdatesCommitted())) {
+                abandonSession();
+                stillAllowed(); // ends the attempt and offers the stable channel
+                return;
+            }
+            if (!isAlive(activity)) return;
+            try {
+                activity.startActivity(new Intent(confirmIntent));
+                confirmLaunched = true;
+            } catch (Throwable t) {
+                Log.w(LOG_TAG, "install confirmation could not start", t);
+                abandonSession();
+                fail("Install failed.");
             }
         }
 
@@ -1397,70 +1845,6 @@ public final class UpdateChecker implements Runnable {
             value /= 1024.0;
             if (value < 1024) return String.format(Locale.US, "%.1f MB", value);
             return String.format(Locale.US, "%.2f GB", value / 1024.0);
-        }
-    }
-
-    /**
-     * Bridge Android's install status back to the user.
-     *
-     * {@code STATUS_PENDING_USER_ACTION} is handled <em>once</em>: the platform can
-     * re-deliver it (and a leftover session delivers its own), and every delivery
-     * used to start another confirmation activity — the second one surfacing after
-     * the first install had already succeeded, reporting a failure for an APK that
-     * was no longer there.
-     */
-    private static void registerInstallReceiver(Context app, String action, File apk) {
-        BroadcastReceiver receiver = new BroadcastReceiver() {
-            private boolean promptShown;
-
-            @Override
-            public void onReceive(Context c, Intent intent) {
-                int statusCode = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, Integer.MIN_VALUE);
-                if (statusCode == PackageInstaller.STATUS_PENDING_USER_ACTION) {
-                    if (promptShown) return; // never raise a second confirmation
-                    Intent confirm = intent.getParcelableExtra(Intent.EXTRA_INTENT);
-                    if (confirm == null) return;
-                    confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                    try {
-                        c.startActivity(confirm);
-                        promptShown = true;
-                    } catch (Throwable ignored) {
-                    }
-                    return;
-                }
-                // Terminal status: clean up.
-                try {
-                    c.unregisterReceiver(this);
-                } catch (Throwable ignored) {
-                }
-                updateInFlight = false;
-                apk.delete();
-                if (statusCode == PackageInstaller.STATUS_SUCCESS) {
-                    try {
-                        Toast.makeText(c, "Update installed. Restarting Instagram…", Toast.LENGTH_LONG).show();
-                    } catch (Throwable ignored) {
-                    }
-                    try {
-                        CacheCleaner.clearAndRestart(c.getApplicationContext());
-                    } catch (Throwable ignored) {
-                    }
-                    return;
-                }
-                // A cancelled install is a choice, not an error worth a stack of
-                // toasts; anything else gets the platform's own message.
-                String message = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE);
-                Toast.makeText(c,
-                        statusCode == PackageInstaller.STATUS_FAILURE_ABORTED
-                                ? "Update cancelled"
-                                : "Update failed" + (message == null ? "" : ": " + message),
-                        Toast.LENGTH_LONG).show();
-            }
-        };
-        IntentFilter filter = new IntentFilter(action);
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            app.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED);
-        } else {
-            app.registerReceiver(receiver, filter);
         }
     }
 

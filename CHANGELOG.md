@@ -2,10 +2,27 @@
 
 Tous les changements notables de Feurstagram sont documentés ici.
 
-## [Unreleased]
+## [1.3.1] - 2026-11-16
 
 ### Ce qui change
 
+- **Télémétrie, trackers et pubs de nouveau bloqués par défaut** : les deux niveaux de confidentialité sont activés d’office. Niveau 2 : logs, télémétrie, statistiques, tracking, commerce. Niveau 3 : en plus, événements client Meta, données de performance, accusés « vu », envois vers Meta. Les requêtes de pubs sont de nouveau annulées avant de partir (les pubs glissées dans le fil ou les stories restent retirées à l’arrivée). « Instagram promotions » est activé par défaut. Repasser Privacy au niveau 1 laisse partir la télémétrie d’Instagram. `/async_critical_notices/` (avis de sécurité du compte) n’est jamais bloqué.
+
+### Ce qui peut casser
+
+- Un client qui n’envoie ni télémétrie ni accusés « vu » se distingue davantage de l’app officielle : à vos risques pour le compte. Repasser au niveau 1 pour s’en rapprocher.
+- Le niveau 3 bloque les accusés « vu » des médias et les envois vers Meta, comme avant la 1.3.0. Repasser au niveau 2 ou 1 si une fonction en dépend.
+- Les réglages déjà choisis explicitement sont conservés : seuls ceux jamais modifiés prennent les nouveaux défauts.
+
+### Revenir en arrière
+
+Baisser le niveau dans Settings › Privacy, ou installer la 1.3.0 listée dans `release-history.json`.
+
+## [1.3.0] - 2026-11-16
+
+### Ce qui change
+
+- **Instagram 456** : basé sur Instagram 456.0.0.24.78.
 - **Requêtes natives** (repris de l’upstream v455-0-0-51-72-1) : le fil, les stories, Explore, les Reels, les suggestions et les pubs ne sont plus coupés à la requête. Instagram les charge comme d’habitude et Feurstagram vide les listes masquées à l’arrivée de la réponse (réponses 2xx seulement ; erreurs HTTP, checkpoints et avis de sécurité intacts). Le chargement de la page suivante est coupé sur une liste vidée, pour éviter les rechargements en boucle. Les deux formats des Reels (`items` et `items_with_ads`) et les réponses en flux sont filtrés ; `/feed/injected_reels_media` suit désormais le réglage Reels.
 - **Télémétrie native par défaut** : logs, accusés « vu », statistiques, envois vers Meta et commerce ne sont plus bloqués d’office. Ils passent dans les niveaux de confidentialité, qui restent optionnels : niveau 2 (logs, statistiques, tracking, commerce), niveau 3 (en plus : accusés « vu », envois vers Meta). `/async_critical_notices/` (avis de sécurité du compte) n’est plus jamais bloqué. Les niveaux 2 et 3 affichent un avertissement sur le risque pour le compte.
 - **Fil masqué** : le parseur du fil écarte aussi toutes ses unités quand le fil est masqué, en plus du filtrage de la réponse. (page Focus) : afficher pendant 15 minutes à 1 heure ce que vos réglages masquent, sans les modifier. Les filtres reviennent seuls, ou plus tôt depuis la page. Refusée sous verrou permanent ; un focus en cours garde ses surfaces masquées.
@@ -17,6 +34,10 @@ Tous les changements notables de Feurstagram sont documentés ici.
 - **Clarté des réglages** : chaque ligne distingue restriction (verrou, focus), compatibilité (« Not available on this Instagram ») et conflit (« No effect right now »), mis à jour en direct ; « Experimental. » sur les réglages concernés ; Done liste les changements avant de redémarrer.
 - **Accessibilité** : lignes annoncées comme interrupteur ou bouton radio avec leur état, un seul arrêt de focus clavier par ligne, titres annoncés comme en-têtes, messages d’erreur d’import qui disent quoi faire.
 - **Mises à jour** : champ `minSupportedVersionCode` du manifeste ; une version trop ancienne voit « Update required » avec l’explication.
+- **Bouton FeurStagram dans le profil** : une icône diamant dans l’en-tête de votre profil, à côté du menu ☰, ouvre directement les réglages. Le long-press sur Home (ou la première icône affichée) reste disponible.
+- **Point rouge de mise à jour** : quand une mise à jour est trouvée, un point rouge s’affiche sur ce bouton jusqu’à son installation, même après un redémarrage. Les réglages s’ouvrent alors sur la ligne « Update available » (ou « Update in progress » pendant le téléchargement), en tête de page et en haut de la page Updates.
+- **Moins de relances** : la page « Update available » automatique ne revient plus à chaque retour dans l’app, mais au plus une fois par jour pour une même version (aussitôt pour une version plus récente). « Update required » et « Check for updates » ne sont pas concernés. Une mise à jour bêta trouvée puis bêta désactivée ne laisse plus de point rouge.
+- **Bouton Threads** : nouveau réglage « Threads button » (Blocked surfaces › Profile), activé par défaut, qui masque le raccourci Threads de l’en-tête du profil. Les autres boutons de l’en-tête ne sont pas touchés.
 - **Maintenance** : `release-check.sh` signale les changements de compatibilité majeurs et tient `release-history.json` ; archives Gradle reproductibles ; tests de non-régression (Messages, profils, recherche et publication joignables avec tout bloqué), de pause, de cohérence de `compatibility.json` ; `docs/PATCHES.md`.
 
 ### Ce qui peut casser
@@ -27,6 +48,9 @@ Tous les changements notables de Feurstagram sont documentés ici.
 - « Instagram promotions » n’est plus activé par défaut avec Ads : l’activer explicitement pour retrouver l’ancien comportement.
 - Un hider dont la vue cible contient désormais la barre de navigation ne masque plus rien (il est signalé dans Diagnostics) au lieu de vider l’écran.
 - Le blocage des promotions n’est pas encore vérifié sur appareil ; il peut ne rien attraper si Instagram les charge par GraphQL. Le désactiver le cas échéant.
+- Le bouton du profil s’ancre sur le bouton Threads de l’en-tête (`profile_header_barcelona_app_switcher_button`, à défaut le bouton « + »). Pas encore vérifié sur appareil : s’il n’apparaît pas, le long-press sur Home ouvre toujours les réglages.
+- Le raccourci Threads est masqué par défaut : le réactiver dans Blocked surfaces › Profile.
+- Instagram 456 : trois patchs ont été adaptés (Notes tray, Stories in Messages, suggestions du plateau de stories). Ils s’appliquent, mais n’ont pas encore été vérifiés sur appareil. L’APK est plus lourd (environ 435 Mo) : Instagram 456 ajoute de gros modules natifs.
 
 ### Revenir en arrière
 

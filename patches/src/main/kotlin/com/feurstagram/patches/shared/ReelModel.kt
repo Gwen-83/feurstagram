@@ -31,10 +31,15 @@ internal object ReelParserFingerprint : Fingerprint(
     strings = listOf("seen_ranked_position", "latest_reel_media", "media_count"),
 )
 
-/** The model's serializer: a static map builder reading each field through the interface. */
+/**
+ * The model's serializer: a static map builder reading each field through the
+ * interface. Since Instagram 456 many of its field names come from an obfuscated
+ * string table instead of literals ("media_count", "seen_ranked_position" among
+ * them), so it is anchored on names still written as literals in 455 and 456.
+ */
 internal object ReelSerializerFingerprint : Fingerprint(
     returnType = "Ljava/util/Map;",
-    strings = listOf("media_count", "unseen_media_ids", "seen_ranked_position"),
+    strings = listOf("reel_type", "latest_besties_reel_media", "expiring_at"),
     custom = { method, _ ->
         AccessFlags.STATIC.isSet(method.accessFlags) &&
             method.parameterTypes.any { it.toString() == REEL_INTF }

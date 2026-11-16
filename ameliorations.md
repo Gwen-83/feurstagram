@@ -60,22 +60,22 @@ Ce fichier doit rester une liste de pistes à traiter, pas un historique des cha
 
 Comparaison rapide : le code actuel couvre déjà la base du moteur de mise à jour, les pages d’update, le mécanisme de “What’s new”, les surfaces bloquées et le skip des pages cachées. Les éléments utiles et encore absents chez nous sont surtout côté accessibilité/UX du profil et du signal de mise à jour.
 
-### 9.1 Ajouter en priorité
+Les points 9.1 à 9.3 sont implémentés (voir [ameliorations-realisees.md](ameliorations-realisees.md), section « Profil et signal de mise à jour »). Reste à vérifier sur appareil :
 
-- ajouter un bouton FeurStagram directement dans l’en-tête du profil, au niveau de l’icône diamant / bouton compact à côté du menu ☰, pour ouvrir directement les réglages
-- conserver le fallback historique : long-press sur l’icône Home/premier icône reste fonctionnel
-- ajouter un point rouge sur ce bouton lorsqu’une mise à jour est disponible, avec rappel jusqu’à ce que l’utilisateur mette à jour
-- faire ouvrir les réglages sur la ligne “Update available” quand on clique sur ce point
+### 9.1 Bouton profil
 
-### 9.2 Masquer les raccourcis non utiles
+- le bouton diamant apparaît bien à côté du ☰ sur son propre profil (ancre : bouton Threads, à défaut bouton « + »), avec la bonne couleur en thème clair et sombre, et seulement sur son propre profil
+- il revient après navigation (Instagram reconstruit l’en-tête) et ne casse pas le long-press Home / première icône
+- le point rouge apparaît après une vérification qui trouve une version plus récente et disparaît après installation
 
-- supprimer/masquer le bouton Threads dans le profil (au même niveau que les autres raccourcis de profil), avec possibilité de le réactiver dans “Blocked surfaces”
-- vérifier si le comportement est bien cohérent avec le moteur de surfaces déjà présent dans le projet, sans casser les autres raccourcis de profil
+### 9.2 Bouton Threads
 
-### 9.3 Réduire le bruit de mise à jour sans perdre l’information
+- le raccourci Threads disparaît sans décaler ni masquer le « + » et le ☰ ; il revient quand « Threads button » est désactivé
 
-- garder le comportement “la page Update available ne revient qu’au plus une fois par jour” et vérifier la cohérence et le fonctionnement parfait du tunnel de mise à jour(si la page est quitté pendant la maj, aucun conflit beta-stable, ...)
-- garder le point rouge comme rappel entre deux lancements, pour éviter le bug de relance à chaque ouverture
+### 9.3 Tunnel de mise à jour
+
+- quitter la page pendant le téléchargement puis rouvrir via le point rouge reprend la même mise à jour (« Update in progress »)
+- passer de bêta à stable avec une bêta en attente : plus de point rouge, la page ne propose que le stable
 
 ### 9.4 Points déjà couverts dans ce code, donc pas à réécrire mais contrôler le bon fonctionnement sans bug
 

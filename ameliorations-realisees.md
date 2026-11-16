@@ -22,6 +22,17 @@ Points 1.1 à 6 de l’ancien backlog.
 
 ---
 
+## 0 bis. Profil et signal de mise à jour (non publiée)
+
+Points 9.1 à 9.3 du backlog (plan aligné sur jean-voilà v456.0.0.24.78).
+
+- **Bouton FeurStagram dans le profil** : icône diamant dans l’en-tête de son propre profil, à côté du menu ☰, qui ouvre les réglages ; ancrée sur le bouton Threads (`profile_header_barcelona_app_switcher_button`, à défaut `profile_header_create_button`), remise en place quand Instagram reconstruit l’en-tête. Le long-press sur Home / première icône reste l’entrée historique.
+- **Point rouge** : la mise à jour trouvée est mémorisée (code, nom, canal) ; le point reste d’un lancement à l’autre jusqu’à l’installation, disparaît si la version n’est plus proposée ou si le canal bêta est coupé. Clic → réglages avec « Update available » / « Update in progress » en tête (qui passe par « Check for updates », donc reprend une mise à jour en cours au lieu d’en lancer une seconde).
+- **Bouton Threads** : surface « Threads button » (Blocked surfaces › Profile), masquée par défaut, ciblée par son propre id : les autres raccourcis de l’en-tête ne sont pas touchés.
+- **Bruit de mise à jour** : la page automatique « Update available » au plus une fois par 24 h et par version (une version plus récente passe tout de suite, « Update required » et le contrôle manuel ne sont jamais retenus) ; tests unitaires du délai, de l’état en attente et du changement de canal.
+
+---
+
 ## 1. Stabilisation et compatibilité
 
 ### 1.2.x

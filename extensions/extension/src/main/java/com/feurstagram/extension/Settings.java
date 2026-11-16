@@ -651,6 +651,7 @@ public final class Settings {
             {"Stories", "block_stories", "block_suggested_stories"},
             {"Reels and Explore", "block_reels", "block_friends_lane", "block_explore"},
             {"Messages", "block_notes", "block_instants"},
+            {"Profile", "block_threads_button"},
             {"Everywhere else", "block_suggested", "block_ads", "block_promotions", "block_notifications"},
     };
 
@@ -667,6 +668,11 @@ public final class Settings {
      */
     private static void buildOverview(Context context, LinearLayout column, Pages pages) {
         LinearLayout status = addSection(context, column, "Status");
+        // First of all: the update the profile button's red dot announces, so a tap
+        // on that dot lands on this row.
+        if (UpdateChecker.isUpdating() || UpdateChecker.hasPendingUpdate()) {
+            addUpdateRow(context, status);
+        }
         if (Focus.isActive()) {
             addSectionRow(context, status, "clock", "Focus is on", Focus.untilLabel() + ", can't be stopped early",
                     () -> openFocus(pages));
@@ -1410,8 +1416,8 @@ public final class Settings {
                     .append(reason.hidden ? " hidden\n" : " blocked\n");
         }
         text.append("\nHidden surfaces are still requested, as on stock Instagram: their content is "
-                + "emptied once it arrives. Only promotions and the privacy levels cancel requests, "
-                + "and only when you turn them on.\n");
+                + "emptied once it arrives. Ads, promotions and the trackers of the privacy levels are "
+                + "cancelled before they leave the phone, all of them by default.\n");
         int through = Block.letThroughCount();
         text.append("\nTracking-like requests let through: ").append(through).append('\n');
         for (String path : Block.letThroughPaths()) text.append("  ").append(path).append('\n');
@@ -1421,7 +1427,7 @@ public final class Settings {
                     : "A higher privacy level blocks more of them.\n");
         }
         appendEndpoints(text, "Reels, hidden on arrival", Config.isReelsBlocked(), Block.REELS);
-        appendEndpoints(text, "Ads, hidden on arrival", Config.isAdsBlocked(), Block.ADS);
+        appendEndpoints(text, "Ads, blocked", Config.isAdsBlocked(), Block.ADS);
         appendEndpoints(text, "Suggestions, hidden on arrival", Config.isSuggestedBlocked(), Block.SUGGESTED);
         appendEndpoints(text, "Instagram promotions, blocked", Config.isPromotionsBlocked(), Block.PROMOTIONS);
         appendEndpoints(text, "Level 2, privacy mode",
@@ -1787,7 +1793,30 @@ public final class Settings {
         return changes;
     }
 
+    /**
+     * "Update available" (or the download under way): opens the update page,
+     * through the same path as "Check for updates", so it always offers what the
+     * server has now for the channel in force, and brings back an update already
+     * running instead of starting a second one.
+     */
+    private static void addUpdateRow(Context context, LinearLayout group) {
+        if (UpdateChecker.isUpdating()) {
+            addSectionRow(context, group, "download", "Update in progress",
+                    "Tap to see the download", () -> UpdateChecker.checkNow(context));
+        } else {
+            addSectionRow(context, group, "download", "Update available",
+                    "FeurStagram " + UpdateChecker.pendingUpdateName() + ", you have "
+                            + UpdateChecker.CURRENT_CUSTOM_VERSION_NAME,
+                    () -> UpdateChecker.checkNow(context));
+        }
+    }
+
     private static void buildUpdates(Context context, LinearLayout column) {
+        if (UpdateChecker.isUpdating() || UpdateChecker.hasPendingUpdate()) {
+            LinearLayout pending = addGroup(context, column);
+            addUpdateRow(context, pending);
+            sealGroup(context, pending);
+        }
         LinearLayout build = addGroup(context, column);
         String instagram = Health.instagramVersion(context);
         makeRow(context, build, "Feurstagram " + UpdateChecker.CURRENT_CUSTOM_VERSION_NAME
@@ -2544,8 +2573,8 @@ public final class Settings {
                     + "to Instagram: use at your own risk for your account.";
         }
         if (key.equals("block_ads")) {
-            return "Ads delivered to stories, Reels, profiles, Explore and Direct. Sponsored Reels go with them "
-                    + "even when Reels are shown.";
+            return "Ads delivered to stories, Reels, profiles, Explore and Direct: their requests are cancelled. "
+                    + "Sponsored Reels go with them even when Reels are shown.";
         }
         if (key.equals("block_promotions")) {
             return "Instagram's own prompts: boost a post, try a feature, turn on notifications. "
@@ -2565,6 +2594,9 @@ public final class Settings {
         }
         if (key.equals("block_friends_lane")) return "Hide the Friends tab and its avatars in the Reels header.";
         if (key.equals("block_notifications")) return "Hide the notifications (heart) button in the feed header.";
+        if (key.equals("block_threads_button")) {
+            return "Hide the Threads shortcut in your profile header. The other header buttons stay.";
+        }
         if (key.equals("nav_show_home")) {
             return "Show this icon in the navigation bar. When hidden, long-press the first icon to open these settings.";
         }

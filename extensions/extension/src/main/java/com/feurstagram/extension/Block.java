@@ -14,19 +14,19 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicIntegerArray;
 
 /**
- * Content policy, and the opt-in request blocks.
+ * Content policy, and the request blocks.
  *
- * Hidden surfaces (feed, stories, Explore, Reels, suggestions, ads) are not
- * blocked at the request any more: Instagram sends its requests as usual and
+ * Hidden content surfaces (feed, stories, Explore, Reels, suggestions) are not
+ * blocked at the request: Instagram sends its requests as usual and
  * {@link ResponseFilter} empties the delivered lists once the response arrives
  * ({@link #hiddenReason}). An app that never loads its feed and fails every
  * request in a loop looks nothing like a stock client.
  *
  * {@link #throwIfBlocked}, invoked from Instagram's TigonServiceLayer just after
- * each request URI is materialised, only cancels what the user opted into:
- * Instagram promotions and the two privacy levels. Throwing an IOException there
- * makes Instagram treat the request as a network failure. With those off,
- * Instagram's logging, seen receipts, uploads and security notices go out natively.
+ * each request URI is materialised, cancels ads, Instagram promotions and the
+ * trackers of the two privacy levels, all on by default. Throwing an IOException
+ * there makes Instagram treat the request as a network failure. Security and
+ * account notices ({@code /async_critical_notices/}) are never cancelled.
  */
 public final class Block {
 
@@ -116,8 +116,8 @@ public final class Block {
     };
 
     /**
-     * Telemetry, analytics and commerce paths cut by the privacy mode (level 2).
-     * Opt-in: Instagram sends them natively otherwise. Each needle is a path
+     * Telemetry, analytics and commerce paths cut by the privacy mode (level 2),
+     * on by default. Each needle is a path
      * segment specific enough not to catch a content endpoint: "/data/" or
      * "/session/" would, and took legitimate requests down with them.
      * {@code /async_critical_notices/} is on no list: it carries security and
@@ -141,8 +141,8 @@ public final class Block {
     };
 
     /**
-     * Extra endpoints cut by the very strict privacy mode (level 3). Opt-in, and
-     * the most visible to Instagram: some carry performance data, uploads or the
+     * Extra endpoints cut by the very strict privacy mode (level 3), on by
+     * default. The most visible to Instagram: some carry performance data, uploads or the
      * "seen" receipts of media. A client that never reports what it showed is easy
      * to tell from a stock one. The seen entry is the form shown on the Privacy
      * page; it never matches as a needle and is caught by {@link #isMediaSeen}.
@@ -164,8 +164,8 @@ public final class Block {
     /**
      * Instagram's own promotions: "Boost this post", "Try this feature" and the
      * like, fetched in batches by its QuickPromotion client
-     * ({@code qp/batch_fetch/}, present in Instagram 455). Opt-in, off by
-     * default: it is cut at the request, not filtered.
+     * ({@code qp/batch_fetch/}, present in Instagram 455). On by default; it
+     * is cut at the request, not filtered.
      */
     static final String[] PROMOTIONS = {
             "/qp/batch_fetch/",
@@ -178,7 +178,7 @@ public final class Block {
     enum Reason {
         CONTENT("Surfaces you hid (feed, stories, Explore, Reels)", true),
         SUGGESTED("Suggestions", true),
-        ADS("Ads", true),
+        ADS("Ads", false),
         PROMOTIONS("Instagram promotions", false),
         PRIVACY("Tracking (privacy mode)", false),
         STRICT("Tracking (very strict privacy)", false);
@@ -254,9 +254,9 @@ public final class Block {
     }
 
     /**
-     * Request hook: throw if the user opted into cancelling this request
-     * (promotions, privacy levels). Hidden surfaces are not cancelled here: their
-     * responses are filtered on arrival ({@link #hiddenReason}).
+     * Request hook: throw if this request is cancelled (ads, promotions, privacy
+     * levels). Hidden content surfaces are not cancelled here: their responses
+     * are filtered on arrival ({@link #hiddenReason}).
      */
     public static void throwIfBlocked(URI uri) throws IOException {
         Health.seen(Health.Hook.NETWORK);
@@ -269,9 +269,12 @@ public final class Block {
         // found. Always false in a release build.
         if (DebugBridge.isNetworkTraceEnabled()) Log.i("FeurNet", path);
 
+        // Ad deliveries never leave the phone. Sponsored units that come inside a
+        // content response (feed, stories) are still dropped on arrival.
+        if (Config.isAdsBlocked() && containsAny(path, ADS)) throw blocked(Reason.ADS);
         if (Config.isPromotionsBlocked() && containsAny(path, PROMOTIONS)) throw blocked(Reason.PROMOTIONS);
 
-        // --- Opt-in privacy levels (the strict one implies the first) ---
+        // --- Privacy levels, both on by default (the strict one implies the first) ---
         boolean strict = Config.isStrictPrivacyModeEnabled();
         if ((strict || Config.isPrivacyModeEnabled()) && containsAny(path, PRIVACY_TRACKING_PATHS)) {
             throw blocked(Reason.PRIVACY);

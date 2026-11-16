@@ -11,6 +11,7 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.SharedPreferences;
 import android.content.pm.PackageInstaller;
 import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
@@ -88,8 +89,8 @@ public final class UpdateChecker implements Runnable {
      * other way kept offering itself (issue: "Update available" to the version
      * already running).
      */
-    static final int CURRENT_CUSTOM_VERSION_CODE = 18;
-    static final String CURRENT_CUSTOM_VERSION_NAME = "1.2.3";
+    static final int CURRENT_CUSTOM_VERSION_CODE = 20;
+    static final String CURRENT_CUSTOM_VERSION_NAME = "1.3.1";
 
     /**
      * What this release changed, as shown by "What's new" after the update and by
@@ -99,26 +100,32 @@ public final class UpdateChecker implements Runnable {
      * "Update available" page.
      */
     static final String CURRENT_CUSTOM_RELEASE_NOTES =
-            "# Feurstagram 1.2.3\n"
+            "# Feurstagram 1.3.1\n"
             + "\n"
-            + "## Stories dans Messages\n"
-            + "- Regarder une seule story d’une personne qui en a publié plusieurs ne la marque plus comme vue et ne l’envoie plus en fin de plateau.\n"
+            + "## Confidentialité\n"
+            + "- La télémétrie, les trackers, les pubs et les promotions d’Instagram sont de nouveau bloqués par défaut, avant même de quitter le téléphone (niveau 3 de Privacy).\n"
+            + "- Pour laisser passer la télémétrie, repassez Privacy au niveau 1. Les réglages que vous aviez déjà changés sont conservés, et les avis de sécurité du compte ne sont jamais bloqués.\n"
             + "\n"
-            + "## Instagram 455 (1.2.2)\n"
-            + "- Basé sur Instagram 455.0.0.51.72.\n"
+            + "## Instagram 456 (1.3.0)\n"
+            + "- Basé sur Instagram 456.0.0.24.78.\n"
             + "\n"
-            + "## Messages (1.2.2)\n"
-            + "- Les Notes bloquées et les stories dans Messages fonctionnent sur tous les comptes, y compris ceux qui recevaient la nouvelle version de l’écran Messages d’Instagram.\n"
+            + "## Profil (1.3.0)\n"
+            + "- Nouveau bouton FeurStagram (icône diamant) dans l’en-tête de votre profil, à côté du menu ☰ : un tap ouvre les réglages. Le long-press sur Home fonctionne toujours.\n"
+            + "- Le raccourci Threads du profil est masqué par défaut. Pour le remettre : Blocked surfaces › Profile › Threads button.\n"
             + "\n"
-            + "## Publication (1.2.2)\n"
-            + "- La légende d’un post n’est plus perdue en ouvrant la musique ou les options de partage en story. Effacer volontairement la légende fonctionne toujours.\n"
+            + "## Mises à jour (1.3.0)\n"
+            + "- Un point rouge sur le bouton du profil signale une mise à jour jusqu’à son installation ; les réglages s’ouvrent alors sur « Update available ».\n"
+            + "- La page « Update available » ne revient plus à chaque ouverture de l’app : au plus une fois par jour pour une même version.\n"
+            + "- Une version trop ancienne affiche « Update required » avec l’explication.\n"
             + "\n"
-            + "## Mises à jour (1.2.1, incluse ici)\n"
-            + "- Avec « Early-access beta builds », une version stable plus récente que la dernière beta est maintenant proposée.\n"
-            + "- Une mise à jour en attente de confirmation n’est plus proposée une deuxième fois, et deux mises à jour ne peuvent plus se lancer en même temps.\n"
-            + "- Quitter la page ou mettre l’app en arrière-plan ne perd plus la mise à jour : la confirmation d’Android s’affiche au retour, et « Check for updates » réaffiche la mise à jour en cours.\n"
-            + "- Désactiver la beta arrête une mise à jour beta en cours et propose la version stable. Le réglage ne compte qu’une fois validé avec Done.\n"
-            + "- Une installation interrompue est nettoyée au lancement suivant : plus de notification bloquée ni de demande d’installation fantôme.";
+            + "## Contenu masqué (1.3.0)\n"
+            + "- Instagram charge le fil, les stories, Explore, les Reels et les suggestions comme d’habitude, et Feurstagram vide ce qui est masqué à l’arrivée. Cela consomme un peu plus de données.\n"
+            + "- Nouveau réglage « Instagram promotions » (expérimental) pour les invites du type « Booster ce post ».\n"
+            + "\n"
+            + "## Réglages (1.3.0)\n"
+            + "- Pause des filtres pour 15 minutes à 1 heure, planning « Work hours », preset « Anti-obsession » et partage d’un preset.\n"
+            + "- Page Diagnostics : ce qui fonctionne sur votre Instagram, quoi faire sinon, et un rapport à copier.\n"
+            + "- Chaque ligne dit si elle est verrouillée, indisponible ou sans effet ; Done récapitule les changements avant de redémarrer.";
 
     /** Action prefix for the per-session PackageInstaller status callback. */
     private static final String INSTALL_ACTION = "com.feurstagram.extension.INSTALL_STATUS";
@@ -369,13 +376,21 @@ public final class UpdateChecker implements Runnable {
                     + (release.apkUrl == null ? ", no installable asset" : ""));
 
             if (release.isNewerThanInstalled()) {
+                // Remembered across launches: the profile button's red dot and the
+                // settings' "Update available" row keep saying so until it is in.
+                rememberPending(release);
                 ui.post(() -> {
                     Context target = manual ? context : foregroundActivity.get();
                     if (isAlive(target)) offer((Activity) target, release, manual);
                 });
-            } else if (manual) {
-                ui.post(() -> toast("FeurStagram is up to date (" + CURRENT_CUSTOM_VERSION_NAME
-                        + ", server offers " + release.tag + ")"));
+            } else {
+                // Nothing newer for this channel (a beta left behind, a release
+                // pulled): no dot for an update that is not on offer any more.
+                clearPending();
+                if (manual) {
+                    ui.post(() -> toast("FeurStagram is up to date (" + CURRENT_CUSTOM_VERSION_NAME
+                            + ", server offers " + release.tag + ")"));
+                }
             }
         } catch (Throwable t) {
             Log.w(LOG_TAG, "update check failed", t);
@@ -416,7 +431,85 @@ public final class UpdateChecker implements Runnable {
             forgetPrompt();
             dismissQuietly(existing);
         }
+        // An automatic check comes back on every return to the app: the page itself
+        // comes at most once a day per version, the dot says the rest. A required
+        // update is not optional, so it is not held back.
+        if (!manual && !release.installedIsUnsupported()) {
+            SharedPreferences prefs = Config.prefs();
+            if (prefs != null && !promptDue(System.currentTimeMillis(),
+                    prefs.getLong(KEY_PROMPT_AT, 0L), prefs.getInt(KEY_PROMPT_CODE, 0), release.versionCode)) {
+                return;
+            }
+            if (prefs != null) {
+                prefs.edit().putLong(KEY_PROMPT_AT, System.currentTimeMillis())
+                        .putInt(KEY_PROMPT_CODE, release.versionCode).apply();
+            }
+        }
         showPrompt(activity, release, CURRENT_CUSTOM_VERSION_NAME);
+    }
+
+    // --- The update waiting to be installed -------------------------------------
+
+    static final String KEY_PENDING_CODE = "update_pending_code";
+    static final String KEY_PENDING_NAME = "update_pending_name";
+    static final String KEY_PENDING_BETA_ALLOWED = "update_pending_beta_allowed";
+    static final String KEY_PROMPT_AT = "update_prompt_at";
+    static final String KEY_PROMPT_CODE = "update_prompt_code";
+    /** The automatic "Update available" page comes back at most this often for one version. */
+    static final long PROMPT_INTERVAL_MS = 24L * 60 * 60 * 1000;
+
+    /**
+     * Whether the automatic page may show {@code code} now, given when it last
+     * showed and for which version. A newer version is news at once; a clock set
+     * back (now before the last time) does not hold the page back forever.
+     */
+    static boolean promptDue(long now, long lastAt, int lastCode, int code) {
+        if (code != lastCode) return true;
+        if (now < lastAt) return true;
+        return now - lastAt >= PROMPT_INTERVAL_MS;
+    }
+
+    static void rememberPending(Release release) {
+        SharedPreferences prefs = Config.prefs();
+        if (prefs == null || release == null) return;
+        prefs.edit()
+                .putInt(KEY_PENDING_CODE, release.versionCode)
+                .putString(KEY_PENDING_NAME, release.tag)
+                .putBoolean(KEY_PENDING_BETA_ALLOWED, release.betaAllowed)
+                .apply();
+    }
+
+    static void clearPending() {
+        SharedPreferences prefs = Config.prefs();
+        if (prefs == null || !prefs.contains(KEY_PENDING_CODE)) return;
+        prefs.edit().remove(KEY_PENDING_CODE).remove(KEY_PENDING_NAME).remove(KEY_PENDING_BETA_ALLOWED).apply();
+    }
+
+    /**
+     * Whether a check found an update that is still not installed, for the
+     * channel in force. Read on every layout pass by the profile button: it only
+     * reads preferences, which are in memory. The installed build constants
+     * settle it once the update is in; a channel changed since the check (beta
+     * builds turned off after a beta was found) drops it until the next check.
+     */
+    static boolean hasPendingUpdate() {
+        SharedPreferences prefs = Config.prefs();
+        if (prefs == null) return false;
+        int code = prefs.getInt(KEY_PENDING_CODE, 0);
+        if (code <= CURRENT_CUSTOM_VERSION_CODE) return false;
+        return prefs.getBoolean(KEY_PENDING_BETA_ALLOWED, false) == Config.isBetaUpdatesCommitted();
+    }
+
+    /** The version the pending update installs, as the server names it. */
+    static String pendingUpdateName() {
+        SharedPreferences prefs = Config.prefs();
+        String name = prefs == null ? null : prefs.getString(KEY_PENDING_NAME, null);
+        return name == null ? "update" : name;
+    }
+
+    /** An update is downloading or waiting for Android's confirmation. */
+    static boolean isUpdating() {
+        return Updater.live() != null;
     }
 
     private static boolean isAlive(Context context) {

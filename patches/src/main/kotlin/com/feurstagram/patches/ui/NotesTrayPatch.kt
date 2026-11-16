@@ -79,12 +79,25 @@ val notesTrayPatch = bytecodePatch(
                 }
                 loads.reversed().forEach { load ->
                     val at = load.location.index
-                    val unbox = method.instructions.getOrNull(at + 4)
-                    val result = method.instructions.getOrNull(at + 5)
-                    if (methodRef((unbox as? ReferenceInstruction)?.reference)?.let {
+                    // Two shapes of the same read: inline (getValue, check-cast,
+                    // booleanValue, move-result), or since Instagram 456 through a
+                    // static helper R8 outlined from it (Lazy -> Z, move-result).
+                    val inlineUnbox = method.instructions.getOrNull(at + 4)
+                    val outlined = method.instructions.getOrNull(at + 1)
+                    val result = when {
+                        methodRef((inlineUnbox as? ReferenceInstruction)?.reference)?.let {
                             it.definingClass == "Ljava/lang/Boolean;" && it.name == "booleanValue"
-                        } != true || result?.opcode != Opcode.MOVE_RESULT
-                    ) throw PatchException("Unsupported inbox mode read in ${method.name}")
+                        } == true -> method.instructions.getOrNull(at + 5)
+                        outlined?.opcode == Opcode.INVOKE_STATIC &&
+                            methodRef((outlined as ReferenceInstruction).reference)?.let {
+                                it.returnType == "Z" && it.parameterTypes.map(CharSequence::toString) ==
+                                    listOf(modeField.type)
+                            } == true -> method.instructions.getOrNull(at + 2)
+                        else -> null
+                    }
+                    if (result?.opcode != Opcode.MOVE_RESULT) {
+                        throw PatchException("Unsupported inbox mode read in ${method.name}")
+                    }
                     val register = (result as OneRegisterInstruction).registerA
                     method.addInstructions(
                         result.location.index + 1,

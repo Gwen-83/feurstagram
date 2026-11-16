@@ -295,14 +295,22 @@ public final class Config {
         return prefs != null && prefs.getBoolean("beta_updates", false);
     }
 
-    /** Privacy mode blocks telemetry and tracking endpoints in addition to the normal content filters. */
+    /**
+     * Privacy mode (level 2) cancels Instagram's logging, analytics, tracking and
+     * commerce requests. On by default: telemetry is blocked unless the user lets
+     * it through.
+     */
     public static boolean isPrivacyModeEnabled() {
-        return getBlocked("privacy_mode", false);
+        return getBlocked("privacy_mode", true);
     }
 
-    /** Very strict privacy mode adds extra tracking and attribution endpoints to the block list. */
+    /**
+     * Very strict privacy (level 3) also cancels performance data, uploads to Meta
+     * and "seen" receipts. On by default, with level 2: every tracker on the lists
+     * is blocked unless the user lowers the level.
+     */
     public static boolean isStrictPrivacyModeEnabled() {
-        return getBlocked("strict_privacy_mode", false);
+        return getBlocked("strict_privacy_mode", true);
     }
 
     /**
@@ -348,11 +356,11 @@ public final class Config {
     }
     /**
      * Instagram's own promotions ("Boost this post", "Try this feature"),
-     * fetched in batches by its QuickPromotion client. Off by default: unlike the
-     * hidden surfaces it cancels the request, so it is an explicit choice.
+     * fetched in batches by its QuickPromotion client. On by default, with the
+     * ads: the request is cancelled.
      */
     public static boolean isPromotionsBlocked() {
-        return getBlocked("block_promotions", false);
+        return getBlocked("block_promotions", true);
     }
     /**
      * Whether the stories tray is shown at the top of the Messages inbox. Off by
@@ -372,6 +380,12 @@ public final class Config {
      * notifications entry-point to still be there after an update.
      */
     public static boolean isNotificationsButtonBlocked() { return getBlocked("block_notifications", false); }
+
+    /**
+     * Whether the Threads shortcut in the header of your own profile is hidden.
+     * On by default: it only sends you to another Meta app.
+     */
+    public static boolean isThreadsButtonBlocked() { return getBlocked("block_threads_button", true); }
 
     /**
      * Whether Instagram's popups (its own toasts: "Couldn't refresh feed",

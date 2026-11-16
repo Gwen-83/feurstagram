@@ -11,11 +11,18 @@ import org.junit.Test;
 
 /**
  * Runs with no Android context: every toggle is at its default (feed, explore,
- * reels, suggestions and ads hidden; stories shown; promotions and privacy modes off).
+ * reels and suggestions hidden; stories shown; ads, promotions and both privacy
+ * levels blocked).
  */
 public class BlockTest {
 
     private static final String HOST = "https://i.instagram.com";
+
+    /** Both privacy levels turned off, as a user lowering them to level 1 would. */
+    private static void privacyOff() {
+        Config.setBlocked("privacy_mode", false);
+        Config.setBlocked("strict_privacy_mode", false);
+    }
 
     /** Whether the request itself is cancelled. */
     private static boolean blocked(String path) {
@@ -32,16 +39,24 @@ public class BlockTest {
         return Block.hiddenReason(URI.create(HOST + path)) != null;
     }
 
-    private static final String[] NATIVE_TRAFFIC = {
+    /** Telemetry, trackers, ads and promotions: cancelled before they leave the phone. */
+    private static final String[] BLOCKED_BY_DEFAULT = {
             "/api/v1/logging/client_events/", "/api/v1/stats/foo/", "/api/v1/media/123/seen/",
-            "/api/v1/fbupload/", "/api/v1/async_critical_notices/", "/api/v1/commerce/foo/",
-            "/api/v1/feed/timeline/", "/api/v1/clips/home/", "/api/v1/ads/async_ads/",
-            "/api/v1/discover/ayml/", "/api/v1/qp/batch_fetch/",
+            "/api/v1/fbupload/", "/api/v1/commerce/foo/", "/api/v1/telemetry/", "/api/v1/performance/",
+            "/logging_client_events", "/api/v1/ads/async_ads/", "/api/v1/profile_ads/get_profile_ads/",
+            "/api/v1/stories/stories_intent_aware_ads/", "/api/v1/qp/batch_fetch/",
+    };
+
+    /** Content surfaces are requested natively and filtered on arrival; security notices always pass. */
+    private static final String[] SENT_BY_DEFAULT = {
+            "/api/v1/feed/timeline/", "/api/v1/clips/home/", "/api/v1/discover/ayml/",
+            "/api/v1/async_critical_notices/", "/api/v1/direct_v2/inbox/",
     };
 
     @Test
-    public void byDefaultNoRequestIsCancelled() {
-        for (String path : NATIVE_TRAFFIC) assertTrue(path, !blocked(path));
+    public void byDefaultTelemetryTrackersAdsAndPromotionsAreCancelled() {
+        for (String path : BLOCKED_BY_DEFAULT) assertTrue(path, blocked(path));
+        for (String path : SENT_BY_DEFAULT) assertTrue(path, !blocked(path));
     }
 
     @Test
@@ -74,17 +89,34 @@ public class BlockTest {
     }
 
     @Test
-    public void privacyNeedlesStayOffWhenTheModesAreOff() {
+    public void privacyNeedlesNeverCatchContentEndpoints() {
         // Formerly blocked through the over-broad "/data/" and "/session/" needles.
         assertTrue(!blocked("/api/v1/users/data/"));
         assertTrue(!blocked("/api/v1/accounts/session/"));
-        assertTrue(!blocked("/api/v1/telemetry/"));
+    }
+
+    @Test
+    public void privacyLevelsCanBeLoweredToLetTelemetryThrough() {
+        FakePrefs.install();
+        try {
+            privacyOff();
+            assertTrue(!blocked("/api/v1/telemetry/"));
+            assertTrue(!blocked("/api/v1/logging/client_events/"));
+            assertTrue(!blocked("/api/v1/media/123/seen/"));
+            // Ads stay cancelled: they have their own toggle.
+            assertTrue(blocked("/api/v1/ads/async_ads/"));
+            Config.setBlocked("block_ads", false);
+            assertTrue(!blocked("/api/v1/ads/async_ads/"));
+        } finally {
+            FakePrefs.uninstall();
+        }
     }
 
     @Test
     public void privacyLevelsCancelTheirRequestsButNeverSecurityNotices() {
         FakePrefs.install();
         try {
+            privacyOff();
             Config.setBlocked("privacy_mode", true);
             assertTrue(blocked("/api/v1/logging/client_events/"));
             assertTrue(blocked("/api/v1/stats/foo/"));
@@ -138,14 +170,12 @@ public class BlockTest {
     }
 
     @Test
-    public void promotionsAreOptIn() {
-        assertTrue(!blocked("/api/v1/qp/batch_fetch/"));
+    public void promotionsAreBlockedByDefaultAndCanBeLetThrough() {
+        assertTrue(blocked("/api/v1/qp/batch_fetch/"));
         FakePrefs.install();
         try {
-            Config.setBlocked("block_ads", true);
+            Config.setBlocked("block_promotions", false);
             assertTrue(!blocked("/api/v1/qp/batch_fetch/"));
-            Config.setBlocked("block_promotions", true);
-            assertTrue(blocked("/api/v1/qp/batch_fetch/"));
         } finally {
             FakePrefs.uninstall();
         }
@@ -154,15 +184,16 @@ public class BlockTest {
     @Test
     public void blockedHiddenAndLetThroughRequestsAreCounted() {
         int ads = Block.blockedCount(Block.Reason.ADS);
-        int through = Block.letThroughCount();
-        ResponseFilter.start(new Object(), URI.create(HOST + "/api/v1/ads/async_ads/"), 200);
-        assertTrue(!blocked("/api/v1/telemetry/12345678/upload/"));
+        assertTrue(blocked("/api/v1/ads/async_ads/"));
         assertEquals(ads + 1, Block.blockedCount(Block.Reason.ADS));
-        assertEquals(through + 1, Block.letThroughCount());
-        assertTrue(Block.letThroughPaths().contains("/api/v1/telemetry/<id>/upload/"));
 
         FakePrefs.install();
         try {
+            privacyOff();
+            int through = Block.letThroughCount();
+            assertTrue(!blocked("/api/v1/telemetry/12345678/upload/"));
+            assertEquals(through + 1, Block.letThroughCount());
+            assertTrue(Block.letThroughPaths().contains("/api/v1/telemetry/<id>/upload/"));
             Config.setBlocked("privacy_mode", true);
             int privacy = Block.blockedCount(Block.Reason.PRIVACY);
             assertTrue(blocked("/api/v1/logging/client_events/"));

@@ -180,6 +180,16 @@ Contrôles :
 - pas d’erreur 403 / 404 / 500
 - contenu correct et cohérent avec la version publiée
 
+Le site de téléchargement (`render-site`) lit ce même fichier depuis le navigateur : la version, le lien et les notes affichés suivent le bucket sans rien redéployer. Il faut pour cela une règle CORS sur le bucket (R2 → bucket → Settings → CORS policy) :
+
+```json
+[{ "AllowedOrigins": ["*"], "AllowedMethods": ["GET", "HEAD"], "AllowedHeaders": ["*"], "MaxAgeSeconds": 3600 }]
+```
+
+```bash
+curl -sI -H "Origin: https://example.com" https://pub-8fc93b304f734838871d16cf8dfe2dc5.r2.dev/version.json | grep -i access-control-allow-origin
+```
+
 ---
 
 ## 5) Vérifier que l’APK est bien accessible

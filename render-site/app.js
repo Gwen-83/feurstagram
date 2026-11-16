@@ -1,24 +1,26 @@
-// Each app reads its update manifest, the same file the app itself checks.
-// Sources are tried in order; the first that answers wins.
+// Each app reads its update manifest straight from its Cloudflare R2 bucket: the
+// same file the app itself checks, so the page follows every release with no
+// copy to maintain here. Both buckets need a CORS rule allowing GET from this
+// site: [{ "AllowedOrigins": ["*"], "AllowedMethods": ["GET", "HEAD"] }].
+const FEURSTAGRAM_BUCKET = "https://pub-8fc93b304f734838871d16cf8dfe2dc5.r2.dev";
 const SPOTIFEUR_BUCKET = "https://pub-3883f87e70a0407889afd7ce59302282.r2.dev";
 
 const apps = {
   feurstagram: {
-    sources: ["./version.json"],
+    sources: [`${FEURSTAGRAM_BUCKET}/version.json`],
     // version.json: { versionCode, versionName, apkUrl, sha256, releaseNotes }
     read(data) {
       return {
         version: data.versionName,
         meta: data.versionCode ? `Build ${data.versionCode}` : "",
-        url: data.apkUrl,
+        url: data.apkUrl ? new URL(data.apkUrl, `${FEURSTAGRAM_BUCKET}/`).href : null,
         sha256: data.sha256,
         notes: data.releaseNotes,
       };
     },
   },
   spotifeur: {
-    // The bucket needs a CORS rule allowing this site (see Spotifeur docs/UPDATES.md).
-    sources: [`${SPOTIFEUR_BUCKET}/latest.json`, "./spotifeur-latest.json"],
+    sources: [`${SPOTIFEUR_BUCKET}/latest.json`],
     // latest.json: { version, notes, apk: { file | url, size, sha256 } }
     read(data) {
       const apk = data.apk || {};

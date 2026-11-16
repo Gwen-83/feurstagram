@@ -42,6 +42,7 @@ public class RegistryTest {
         out.put("block_ads_feed", Config.isAdsInFeedBlocked());
         out.put("block_promotions", Config.isPromotionsBlocked());
         out.put("block_notifications", Config.isNotificationsButtonBlocked());
+        out.put("block_threads_button", Config.isThreadsButtonBlocked());
         out.put("limit_following_feed", Config.isFollowingFeedOnly());
         out.put("show_stories_in_messages", Config.isStoriesInMessagesShown());
         out.put("nav_show_home", Config.isNavTabShown("nav_show_home"));
@@ -95,11 +96,15 @@ public class RegistryTest {
     }
 
     @Test
-    public void promotionsAreOffUntilSetWhateverAds() {
-        Config.setBlocked("block_ads", true);
-        assertEquals(false, Config.isPromotionsBlocked());
-        Config.setBlocked("block_promotions", true);
+    public void trackersAndPromotionsAreBlockedUntilSetOtherwise() {
         assertEquals(true, Config.isPromotionsBlocked());
+        assertEquals(true, Config.isPrivacyModeEnabled());
+        assertEquals(true, Config.isStrictPrivacyModeEnabled());
+        // Promotions have their own toggle: turning Ads off leaves them blocked.
+        Config.setBlocked("block_ads", false);
+        assertEquals(true, Config.isPromotionsBlocked());
+        Config.setBlocked("block_promotions", false);
+        assertEquals(false, Config.isPromotionsBlocked());
     }
 
     @Test

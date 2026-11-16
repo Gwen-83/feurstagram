@@ -56,6 +56,13 @@ Colonne « Diagnostics » : le libellé sous lequel le patch apparaît dans la p
   build de debug et `TRACE`, `FeurResponse` logue chaque réponse suivie avec `removed=` et les
   clés racine (`keys=`) : une liste renommée se voit là, elle s’ajoute à
   `JsonContentFilter.contentField`.
+- **Le bouton FeurStagram du profil** (`ProfileButton`, installé avec les hiders par le patch
+  Settings entry point) : Instagram construit les boutons de l’en-tête du profil en code, sans
+  layout. Le bouton se place à côté du raccourci Threads (`profile_header_barcelona_app_switcher_button`,
+  « barcelona » est le nom de code de Threads), à défaut du bouton « + »
+  (`profile_header_create_button`), dans le même conteneur. Si l’ancre disparaît, Diagnostics
+  le signale et le long-press sur Home reste l’entrée des réglages. Le point rouge lit
+  l’update mémorisée par `UpdateChecker` (`update_pending_*`).
 - **Un endpoint** : les listes sont en tête de `Block.java`. N’ajouter qu’un chemin présent
   dans l’APK (les chaînes du dex suffisent à le vérifier) et assez spécifique pour ne pas
   attraper un écran de contenu ; `BlockTest` vérifie que Messages, profils, recherche et

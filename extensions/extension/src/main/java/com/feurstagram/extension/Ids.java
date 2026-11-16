@@ -36,6 +36,10 @@ final class Ids {
     static final String REELS_ACTION_BAR = "clips_viewer_action_bar";
     static final String REELS_TABS = "action_bar_tab_layout";
 
+    // Own profile header ("barcelona" is Threads' code name)
+    static final String PROFILE_THREADS_BUTTON = "profile_header_barcelona_app_switcher_button";
+    static final String PROFILE_CREATE_BUTTON = "profile_header_create_button";
+
     // Stories in Messages
     static final String STORIES_TRAY = "reels_tray_container";
     static final String INBOX_LIST = "inbox_refreshable_thread_list_recyclerview";
@@ -79,6 +83,9 @@ final class Ids {
             new Entry(NOTIFICATIONS_RAIL_TAB, "Notifications button (large screens)", false, null),
             new Entry(REELS_ACTION_BAR, "Friends in Reels", false, "block_friends_lane"),
             new Entry(REELS_TABS, "Friends in Reels", false, "block_friends_lane"),
+            new Entry(PROFILE_THREADS_BUTTON, "Profile header: Threads button, FeurStagram button", false,
+                    "block_threads_button"),
+            new Entry(PROFILE_CREATE_BUTTON, "Profile header: FeurStagram button (fallback)", false, null),
             new Entry(STORIES_TRAY, "Stories in Messages: the tray", false, "show_stories_in_messages"),
             new Entry(INBOX_LIST, "Stories in Messages: the inbox list", false, "show_stories_in_messages"),
             new Entry(INBOX_ACTION_BAR, "Stories in Messages: notifications button", false, null),

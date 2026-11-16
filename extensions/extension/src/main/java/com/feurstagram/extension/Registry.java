@@ -49,8 +49,9 @@ final class Registry {
             new Toggle("block_suggested_stories", "Suggested accounts in the story tray", true, "block_suggested"),
             new Toggle("block_ads", "Ads in stories, Reels, profiles and DMs", true, null),
             new Toggle("block_ads_feed", "Sponsored posts in the feed", true, "block_ads"),
-            new Toggle("block_promotions", "Instagram promotions", false, null),
+            new Toggle("block_promotions", "Instagram promotions", true, null),
             new Toggle("block_notifications", "Notifications button", false, null),
+            new Toggle("block_threads_button", "Threads button", true, null),
             new Toggle("limit_following_feed", "Following feed only", false, null),
             new Toggle("show_stories_in_messages", "Stories in Messages", false, null),
             // Navigation bar
@@ -61,8 +62,8 @@ final class Registry {
             new Toggle("nav_show_direct", "Messages icon", true, null),
             new Toggle("nav_show_profile", "Profile icon", true, null),
             // App
-            new Toggle("privacy_mode", "Privacy mode", false, null),
-            new Toggle("strict_privacy_mode", "Very strict privacy", false, null),
+            new Toggle("privacy_mode", "Privacy mode", true, null),
+            new Toggle("strict_privacy_mode", "Very strict privacy", true, null),
             new Toggle("force_sdr", "Force dark (disable HDR)", true, null),
             new Toggle("hide_toasts", "Hide Instagram popups", true, null),
             new Toggle("auto_update", "Automatic update check", true, null),

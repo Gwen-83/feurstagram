@@ -11,6 +11,57 @@ import java.util.List;
 import org.junit.Test;
 
 public class UpdateCheckerTest {
+    private static final long DAY = UpdateChecker.PROMPT_INTERVAL_MS;
+
+    @Test
+    public void automaticPageComesAtMostOnceADayPerVersion() {
+        long shown = 1_000_000_000L;
+        assertTrue("never shown", UpdateChecker.promptDue(shown, 0L, 0, 30));
+        assertFalse("same version, an hour later", UpdateChecker.promptDue(shown + 3_600_000L, shown, 30, 30));
+        assertFalse("same version, just under a day", UpdateChecker.promptDue(shown + DAY - 1, shown, 30, 30));
+        assertTrue("same version, a day later", UpdateChecker.promptDue(shown + DAY, shown, 30, 30));
+        assertTrue("a newer version is news at once", UpdateChecker.promptDue(shown + 1, shown, 30, 31));
+        assertTrue("a clock set back does not hold it forever", UpdateChecker.promptDue(shown - 1, shown, 30, 30));
+    }
+
+    private static UpdateChecker.Release release(int code, boolean betaAllowed) {
+        return new UpdateChecker.Release(code, "v9.9.9", null, null, 0L, null, false, betaAllowed);
+    }
+
+    @Test
+    public void pendingUpdateLastsUntilInstalledOrWithdrawn() {
+        FakePrefs.install();
+        try {
+            assertFalse(UpdateChecker.hasPendingUpdate());
+            UpdateChecker.rememberPending(release(UpdateChecker.CURRENT_CUSTOM_VERSION_CODE + 1, false));
+            assertTrue(UpdateChecker.hasPendingUpdate());
+            assertEquals("v9.9.9", UpdateChecker.pendingUpdateName());
+            // What the running build already is (or older) is never pending.
+            UpdateChecker.rememberPending(release(UpdateChecker.CURRENT_CUSTOM_VERSION_CODE, false));
+            assertFalse(UpdateChecker.hasPendingUpdate());
+            UpdateChecker.rememberPending(release(UpdateChecker.CURRENT_CUSTOM_VERSION_CODE + 1, false));
+            UpdateChecker.clearPending();
+            assertFalse(UpdateChecker.hasPendingUpdate());
+        } finally {
+            FakePrefs.uninstall();
+        }
+    }
+
+    @Test
+    public void pendingUpdateBelongsToTheChannelItWasFoundOn() {
+        FakePrefs.install();
+        try {
+            Config.setBlocked("beta_updates", true);
+            UpdateChecker.rememberPending(release(UpdateChecker.CURRENT_CUSTOM_VERSION_CODE + 1, true));
+            assertTrue(UpdateChecker.hasPendingUpdate());
+            // Beta builds turned off: a beta found earlier is no longer on offer.
+            Config.setBlocked("beta_updates", false);
+            assertFalse(UpdateChecker.hasPendingUpdate());
+        } finally {
+            FakePrefs.uninstall();
+        }
+    }
+
     @Test
     public void whatsNewPrimaryActionUsesUpdateWhenApkIsAvailable() {
         assertEquals("Update", UpdateChecker.whatsNewPrimaryActionLabel("https://example.com/feurstagram.apk"));

@@ -54,6 +54,12 @@ public final class Hiders {
         add(root, "Profile icon", new VisibilityHider(root, "nav_show_profile", true, true, null, Ids.TAB_PROFILE));
         // "Friends" tab in the Reels viewer header.
         add(root, "Friends in Reels", new FriendsLaneHider(root));
+        // Threads shortcut in the header of your own profile. Only that button: the
+        // id is its own, so the create and ☰ buttons beside it are never touched.
+        add(root, "Threads button", new VisibilityHider(root, "block_threads_button",
+                true, false, null, Ids.PROFILE_THREADS_BUTTON));
+        // FeurStagram button in that same header, with the update dot.
+        add(root, "Profile settings button", new ProfileButton.Installer(root));
         // Cold-start landing-page redirect.
         observer.addOnGlobalLayoutListener(new LandingWatcher(root));
         // Keep swipes off the pages whose tab was hidden.

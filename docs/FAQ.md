@@ -36,7 +36,15 @@ Use the clone APK if you want to keep the official Instagram app installed at th
 
 Feurstagram is unofficial and modifies the Instagram Android app. This may violate Instagram's terms of service. Use it at your own risk.
 
-Since this version, Feurstagram keeps Instagram's own requests by default (hidden content is filtered after it arrives, telemetry is sent natively), which makes it look closer to the stock app. This does not guarantee protection from account restrictions. The privacy levels 2 and 3 block requests again and are opt-in.
+By default Feurstagram blocks Instagram's telemetry, trackers, ads and promotions. A client that sends none of them is easier to tell apart from the stock app. If you prefer to look closer to it, lower Settings › Privacy to level 1 (both privacy switches off): telemetry then goes out natively. Content you hide is always filtered after it arrives. None of this guarantees protection from account restrictions.
+
+## How do I open the Feurstagram settings?
+
+Tap the diamond icon in the header of your own profile, next to the ☰ menu. A red dot on it means an update is waiting: the settings then open with "Update available" at the top. Long-pressing the Home icon (or the first icon on the bar when Home is hidden) still opens the settings too.
+
+## Where did the Threads button on my profile go?
+
+Feurstagram hides that shortcut by default. Turn off "Threads button" in Settings › Blocked surfaces › Profile to get it back.
 
 ## Are hidden contents still downloaded?
 

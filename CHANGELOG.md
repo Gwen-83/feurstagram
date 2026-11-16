@@ -6,12 +6,14 @@ Tous les changements notables de Feurstagram sont documentés ici.
 
 ### Ce qui change
 
-- **Pause des filtres** (page Focus) : afficher pendant 15 minutes à 1 heure ce que vos réglages masquent, sans les modifier. Les filtres reviennent seuls, ou plus tôt depuis la page. Refusée sous verrou permanent ; un focus en cours garde ses surfaces masquées.
+- **Requêtes natives** (repris de l’upstream v455-0-0-51-72-1) : le fil, les stories, Explore, les Reels, les suggestions et les pubs ne sont plus coupés à la requête. Instagram les charge comme d’habitude et Feurstagram vide les listes masquées à l’arrivée de la réponse (réponses 2xx seulement ; erreurs HTTP, checkpoints et avis de sécurité intacts). Le chargement de la page suivante est coupé sur une liste vidée, pour éviter les rechargements en boucle. Les deux formats des Reels (`items` et `items_with_ads`) et les réponses en flux sont filtrés ; `/feed/injected_reels_media` suit désormais le réglage Reels.
+- **Télémétrie native par défaut** : logs, accusés « vu », statistiques, envois vers Meta et commerce ne sont plus bloqués d’office. Ils passent dans les niveaux de confidentialité, qui restent optionnels : niveau 2 (logs, statistiques, tracking, commerce), niveau 3 (en plus : accusés « vu », envois vers Meta). `/async_critical_notices/` (avis de sécurité du compte) n’est plus jamais bloqué. Les niveaux 2 et 3 affichent un avertissement sur le risque pour le compte.
+- **Fil masqué** : le parseur du fil écarte aussi toutes ses unités quand le fil est masqué, en plus du filtrage de la réponse. (page Focus) : afficher pendant 15 minutes à 1 heure ce que vos réglages masquent, sans les modifier. Les filtres reviennent seuls, ou plus tôt depuis la page. Refusée sous verrou permanent ; un focus en cours garde ses surfaces masquées.
 - **Planning** : « Work hours » (jours ouvrés 9 h–18 h) en un geste, et une suggestion de créneau quotidien autour de l’heure où Instagram est le plus ouvert (compteurs gardés sur le téléphone).
 - **Presets** : nouveau preset « Anti-obsession » (le plus strict avant le verrou permanent, réversible), contexte d’usage dans la description des presets existants, partage d’un preset seul (importé ailleurs, il rejoint « My presets » sans s’appliquer).
-- **Instagram promotions** : nouveau réglage, qui suit « Ads » tant qu’il n’est pas réglé, pour les invites de type « Booster ce post » (`qp/batch_fetch/`). Expérimental.
+- **Instagram promotions** : nouveau réglage, désactivé par défaut, pour les invites de type « Booster ce post » (`qp/batch_fetch/`). Il coupe la requête au lieu de filtrer la réponse. Expérimental.
 - **Diagnostics** (ex-Compatibility) : statut « Tested / Partially compatible / Not tested », un « What to do » pour chaque problème, les derniers changements appliqués et ce que le verrou a refusé, « Restart to retry » quand un hider a été coupé, rapport enrichi (réglages en vigueur, requêtes bloquées par catégorie).
-- **Privacy** : niveau affiché (1 à 3) et carte « What is blocked » : tous les chemins bloqués par niveau, les compteurs de la session et les requêtes de type tracking qui sont passées.
+- **Privacy** : niveau affiché (1 à 3) et carte « What is blocked » : les chemins masqués à l’arrivée et ceux bloqués par niveau, les réponses masquées et requêtes bloquées de la session, et les requêtes de type tracking qui sont passées.
 - **Clarté des réglages** : chaque ligne distingue restriction (verrou, focus), compatibilité (« Not available on this Instagram ») et conflit (« No effect right now »), mis à jour en direct ; « Experimental. » sur les réglages concernés ; Done liste les changements avant de redémarrer.
 - **Accessibilité** : lignes annoncées comme interrupteur ou bouton radio avec leur état, un seul arrêt de focus clavier par ligne, titres annoncés comme en-têtes, messages d’erreur d’import qui disent quoi faire.
 - **Mises à jour** : champ `minSupportedVersionCode` du manifeste ; une version trop ancienne voit « Update required » avec l’explication.
@@ -19,6 +21,10 @@ Tous les changements notables de Feurstagram sont documentés ici.
 
 ### Ce qui peut casser
 
+- Les surfaces masquées consomment à nouveau des données (les réponses sont téléchargées puis vidées ; les images et vidéos retirées ne le sont pas).
+- Le filtrage des réponses s’appuie sur le dispatcher de callbacks de Tigon et sur les noms des listes racine des réponses. Une liste renommée par Instagram réapparaît au lieu d’être masquée : Diagnostics affiche « Content response filter » ; le build de debug logue les clés racine (`FeurResponse`). Pas encore vérifié sur appareil.
+- Des suggestions dont la réponse n’utilise aucun nom de liste connu peuvent réapparaître, là où la requête était coupée avant.
+- « Instagram promotions » n’est plus activé par défaut avec Ads : l’activer explicitement pour retrouver l’ancien comportement.
 - Un hider dont la vue cible contient désormais la barre de navigation ne masque plus rien (il est signalé dans Diagnostics) au lieu de vider l’écran.
 - Le blocage des promotions n’est pas encore vérifié sur appareil ; il peut ne rien attraper si Instagram les charge par GraphQL. Le désactiver le cas échéant.
 

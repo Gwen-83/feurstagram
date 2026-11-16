@@ -41,7 +41,8 @@ public final class Health {
     /** A patched entry point, as the user would name what it does. */
     public enum Hook {
         SETTINGS_ENTRY("Settings entry point", true),
-        NETWORK("Network blocking", true),
+        NETWORK("Network requests", true),
+        RESPONSES("Content response filter", true),
         FEED_UNITS("Feed ads and suggestions filter", false),
         AD_MEDIA("Sponsored post detection", false),
         STORY_TRAY("Suggested stories filter", false),

@@ -95,8 +95,8 @@ public class RegistryTest {
     }
 
     @Test
-    public void promotionsFollowAdsUntilSet() {
-        Config.setBlocked("block_ads", false);
+    public void promotionsAreOffUntilSetWhateverAds() {
+        Config.setBlocked("block_ads", true);
         assertEquals(false, Config.isPromotionsBlocked());
         Config.setBlocked("block_promotions", true);
         assertEquals(true, Config.isPromotionsBlocked());

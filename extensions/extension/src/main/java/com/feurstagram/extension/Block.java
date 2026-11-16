@@ -8,17 +8,25 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicIntegerArray;
 
 /**
- * Network content blocking, invoked from Instagram's TigonServiceLayer just
- * after each request URI is materialised. Throwing an IOException there makes
- * Instagram treat the request as a network failure and the surface stays empty.
+ * Content policy, and the opt-in request blocks.
  *
- * Toggleable blocks are gated on {@link Config}; analytics and commerce
- * endpoints are always blocked.
+ * Hidden surfaces (feed, stories, Explore, Reels, suggestions, ads) are not
+ * blocked at the request any more: Instagram sends its requests as usual and
+ * {@link ResponseFilter} empties the delivered lists once the response arrives
+ * ({@link #hiddenReason}). An app that never loads its feed and fails every
+ * request in a loop looks nothing like a stock client.
+ *
+ * {@link #throwIfBlocked}, invoked from Instagram's TigonServiceLayer just after
+ * each request URI is materialised, only cancels what the user opted into:
+ * Instagram promotions and the two privacy levels. Throwing an IOException there
+ * makes Instagram treat the request as a network failure. With those off,
+ * Instagram's logging, seen receipts, uploads and security notices go out natively.
  */
 public final class Block {
 
@@ -96,10 +104,24 @@ public final class Block {
     };
 
     /**
-     * Telemetry and attribution paths cut by the privacy mode, on top of the
-     * analytics that are always blocked (below). Each needle is a path segment
-     * specific enough not to catch a content endpoint: "/data/" or "/session/"
-     * would, and took legitimate requests down with them.
+     * Reels delivered outside the Reels tab ("injected" into other surfaces).
+     * No trailing slash: the family has a "_www" sibling
+     * (/feed/injected_reels_media_www/) that a slash-terminated match misses.
+     */
+    static final String[] REELS = {
+            "/clips/home/",
+            "/clips/discover",
+            "/clips/get_blend_medias/",
+            "/feed/injected_reels_media",
+    };
+
+    /**
+     * Telemetry, analytics and commerce paths cut by the privacy mode (level 2).
+     * Opt-in: Instagram sends them natively otherwise. Each needle is a path
+     * segment specific enough not to catch a content endpoint: "/data/" or
+     * "/session/" would, and took legitimate requests down with them.
+     * {@code /async_critical_notices/} is on no list: it carries security and
+     * account notices the user must see.
      */
     static final String[] PRIVACY_TRACKING_PATHS = {
             "/telemetry/",
@@ -110,13 +132,23 @@ public final class Block {
             "/device_register/",
             "/api/v1/insights/",
             "/api/v1/measure/",
+            "/logging/",
+            "/api/v1/stats/",
+            "/async_ads_privacy/",
+            "/api/v1/commerce/",
+            "/api/v1/shopping/",
+            "/api/v1/sellable_items/",
     };
 
     /**
-     * Extra endpoints cut by the very strict privacy mode. Opt-in: some of these
-     * carry performance data Instagram may miss. {@code logging_client_events}
-     * is Meta's client-events sink (on graph.facebook.com and graph.instagram.com):
-     * it is matched as a path, since a URI's path never holds the host.
+     * Extra endpoints cut by the very strict privacy mode (level 3). Opt-in, and
+     * the most visible to Instagram: some carry performance data, uploads or the
+     * "seen" receipts of media. A client that never reports what it showed is easy
+     * to tell from a stock one. The seen entry is the form shown on the Privacy
+     * page; it never matches as a needle and is caught by {@link #isMediaSeen}.
+     * {@code logging_client_events} is Meta's client-events sink (on
+     * graph.facebook.com and graph.instagram.com): it is matched as a path, since
+     * a URI's path never holds the host.
      */
     static final String[] STRICT_PRIVACY_TRACKS = {
             "/fb_telemetry/",
@@ -125,58 +157,74 @@ public final class Block {
             "/logging_client_events",
             "/fizz/",
             "/api/v1/ads/",
+            "/api/v1/fbupload/",
+            "/api/v1/media/<id>/seen/",
     };
 
     /**
      * Instagram's own promotions: "Boost this post", "Try this feature" and the
      * like, fetched in batches by its QuickPromotion client
-     * ({@code qp/batch_fetch/}, present in Instagram 455). Gated on its own
-     * toggle, which follows Ads until set.
+     * ({@code qp/batch_fetch/}, present in Instagram 455). Opt-in, off by
+     * default: it is cut at the request, not filtered.
      */
     static final String[] PROMOTIONS = {
             "/qp/batch_fetch/",
     };
 
     /**
-     * Analytics and commerce, blocked whatever the settings. No trailing slash on
-     * the first: the family has a "_www" sibling (/feed/injected_reels_media_www/)
-     * that a slash-terminated match misses. Media "seen" receipts are matched
-     * apart ({@link #isMediaSeen}).
+     * Why a request was blocked or a response hidden, for the counts of the
+     * Privacy page and the report.
      */
-    static final String[] ALWAYS = {
-            "/feed/injected_reels_media",
-            "/logging/",
-            "/async_ads_privacy/",
-            "/async_critical_notices/",
-            "/api/v1/fbupload/",
-            "/api/v1/stats/",
-            "/api/v1/commerce/",
-            "/api/v1/shopping/",
-            "/api/v1/sellable_items/",
-    };
-
-    /** Why a request was blocked, for the counts of the Privacy page and the report. */
     enum Reason {
-        CONTENT("Surfaces you hid (feed, stories, Explore, Reels)"),
-        SUGGESTED("Suggestions"),
-        ADS("Ads"),
-        PROMOTIONS("Instagram promotions"),
-        ALWAYS("Analytics and commerce (always)"),
-        PRIVACY("Tracking (privacy mode)"),
-        STRICT("Tracking (very strict privacy)");
+        CONTENT("Surfaces you hid (feed, stories, Explore, Reels)", true),
+        SUGGESTED("Suggestions", true),
+        ADS("Ads", true),
+        PROMOTIONS("Instagram promotions", false),
+        PRIVACY("Tracking (privacy mode)", false),
+        STRICT("Tracking (very strict privacy)", false);
 
         final String label;
+        /** Filtered after reception (the request went out) rather than cancelled. */
+        final boolean hidden;
 
-        Reason(String label) {
+        Reason(String label, boolean hidden) {
             this.label = label;
+            this.hidden = hidden;
         }
     }
 
     private static final AtomicIntegerArray BLOCKED = new AtomicIntegerArray(Reason.values().length);
 
-    /** Requests blocked for this reason since launch. */
+    /** Requests blocked, or responses hidden, for this reason since launch. */
     static int blockedCount(Reason reason) {
         return BLOCKED.get(reason.ordinal());
+    }
+
+    static void countHidden(Reason reason) {
+        BLOCKED.incrementAndGet(reason.ordinal());
+    }
+
+    /**
+     * Whether a successful response to this request is hidden, and why; null when
+     * it goes through. Only Instagram's own API hosts: a look-alike host or a CDN
+     * keeps its bytes.
+     */
+    static Reason hiddenReason(URI uri) {
+        if (uri == null) return null;
+        String host = uri.getHost();
+        String path = uri.getPath();
+        if (host == null || path == null) return null;
+        host = host.toLowerCase(Locale.ROOT);
+        if (!host.equals("instagram.com") && !host.endsWith(".instagram.com")) return null;
+        if ((Config.isFeedBlocked() && path.contains("/feed/timeline/"))
+                || (Config.isStoriesBlocked() && path.contains("/feed/reels_tray"))
+                || (Config.isExploreBlocked() && path.contains("/discover/topical_explore"))
+                || (Config.isReelsBlocked() && containsAny(path, REELS))) {
+            return Reason.CONTENT;
+        }
+        if (Config.isSuggestedBlocked() && containsAny(path, SUGGESTED)) return Reason.SUGGESTED;
+        if (Config.isAdsBlocked() && containsAny(path, ADS)) return Reason.ADS;
+        return null;
     }
 
     /**
@@ -205,7 +253,11 @@ public final class Block {
         }
     }
 
-    /** Main hook: throw if this request should be blocked. */
+    /**
+     * Request hook: throw if the user opted into cancelling this request
+     * (promotions, privacy levels). Hidden surfaces are not cancelled here: their
+     * responses are filtered on arrival ({@link #hiddenReason}).
+     */
     public static void throwIfBlocked(URI uri) throws IOException {
         Health.seen(Health.Hook.NETWORK);
         if (uri == null) return;
@@ -217,29 +269,16 @@ public final class Block {
         // found. Always false in a release build.
         if (DebugBridge.isNetworkTraceEnabled()) Log.i("FeurNet", path);
 
-        // --- Toggleable content blocks ---
-        if (Config.isFeedBlocked() && path.contains("/feed/timeline/")) throw blocked(Reason.CONTENT);
-        if (Config.isStoriesBlocked() && path.contains("/feed/reels_tray")) throw blocked(Reason.CONTENT);
-        if (Config.isExploreBlocked() && path.contains("/discover/topical_explore")) throw blocked(Reason.CONTENT);
-        if (Config.isReelsBlocked()
-                && (path.contains("/clips/home/")
-                || path.contains("/clips/discover")
-                || path.contains("/clips/get_blend_medias/"))) {
-            throw blocked(Reason.CONTENT);
-        }
-        if (Config.isSuggestedBlocked() && containsAny(path, SUGGESTED)) throw blocked(Reason.SUGGESTED);
-        if (Config.isAdsBlocked() && containsAny(path, ADS)) throw blocked(Reason.ADS);
         if (Config.isPromotionsBlocked() && containsAny(path, PROMOTIONS)) throw blocked(Reason.PROMOTIONS);
 
-        // --- Always-blocked analytics / commerce ---
-        if (containsAny(path, ALWAYS) || isMediaSeen(path)) throw blocked(Reason.ALWAYS);
-
-        // --- Opt-in privacy modes (the strict one implies the first) ---
+        // --- Opt-in privacy levels (the strict one implies the first) ---
         boolean strict = Config.isStrictPrivacyModeEnabled();
         if ((strict || Config.isPrivacyModeEnabled()) && containsAny(path, PRIVACY_TRACKING_PATHS)) {
             throw blocked(Reason.PRIVACY);
         }
-        if (strict && containsAny(path, STRICT_PRIVACY_TRACKS)) throw blocked(Reason.STRICT);
+        if (strict && (containsAny(path, STRICT_PRIVACY_TRACKS) || isMediaSeen(path))) {
+            throw blocked(Reason.STRICT);
+        }
 
         if (containsAny(path, TRACKING_WORDS)) {
             LET_THROUGH.incrementAndGet();
@@ -259,7 +298,10 @@ public final class Block {
         // A new unit starts: whatever media it wraps is parsed right after this.
         MEDIA_IS_AD.get()[0] = false;
         Health.seen(Health.Hook.FEED_UNITS);
-        boolean drop = (Config.isAdsInFeedBlocked() && equalsAny(key, AD_FEED_UNITS))
+        // A hidden feed drops every unit: the timeline response is already emptied
+        // on arrival, this also covers units reaching the parser some other way.
+        boolean drop = Config.isFeedBlocked()
+                || (Config.isAdsInFeedBlocked() && equalsAny(key, AD_FEED_UNITS))
                 || (Config.isSuggestedInFeedBlocked() && equalsAny(key, SUGGESTED_FEED_UNITS));
         // Debug builds only (see DebugBridge): shows every unit type the timeline
         // actually contains and whether it was dropped — the way to tell a patch

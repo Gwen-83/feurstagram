@@ -31,7 +31,7 @@ Colonne « Diagnostics » : le libellé sous lequel le patch apparaît dans la p
 | Patch | Appelle | Ancre (ce qui doit rester stable) | Diagnostics |
 |---|---|---|---|
 | Settings entry point | `Settings.installHomeTabWatcher` | Construction de la barre d’onglets, nom de vue `tab_bar` | Settings entry point (attendu au lancement) |
-| Network content blocking | `Block.throwIfBlocked` | `TigonServiceLayer`, classe au nom stable | Network blocking (attendu au lancement) |
+| Content response filtering | `ResponseFilter.onResponse/onBody/onComplete/onError`, `Block.throwIfBlocked` (blocages opt-in) | `TigonServiceLayer` (nom stable) ; le dispatcher de callbacks Tigon, trouvé par ses chaînes `RequestCallbackDispatcher.interceptors/.callback`, puis ses méthodes qui appellent `onResponseStarted`, `onComplete`, `onFailed` ; le constructeur de réponse `(String, List, int, int)` dont le premier int est le statut HTTP | Network requests, Content response filter (attendus au lancement) |
 | Feed item filtering | `Block.replaceFeedItemType`, `onMediaField`, `filterFeedMedia` | Le parseur JSON des unités du fil (lecture du nom de champ avant son dispatch) | Feed ads and suggestions filter, Sponsored post detection |
 | Suggested accounts in the story tray | `Block.filterTrayEntry` | `ReelResponseItem` / `ReelResponseItemIntf` et le champ JSON `reel_type` (voir `shared/ReelModel.kt`) | Suggested stories filter |
 | Limit feed to following profiles | `LimitFeed.setFollowingHeader` | La requête du fil d’accueil | Following-only feed |
@@ -52,6 +52,10 @@ Colonne « Diagnostics » : le libellé sous lequel le patch apparaît dans la p
 - **Un nom de vue** : tous sont dans `Ids.java`, avec la fonctionnalité et le réglage qui en
   dépendent. Le script de release les vérifie contre l’APK ; l’app les vérifie au lancement
   et la ligne du réglage concerné l’indique (« Not available on this Instagram »).
+- **Une surface masquée qui réapparaît** : sa réponse arrive mais n’est plus vidée. Avec un
+  build de debug et `TRACE`, `FeurResponse` logue chaque réponse suivie avec `removed=` et les
+  clés racine (`keys=`) : une liste renommée se voit là, elle s’ajoute à
+  `JsonContentFilter.contentField`.
 - **Un endpoint** : les listes sont en tête de `Block.java`. N’ajouter qu’un chemin présent
   dans l’APK (les chaînes du dex suffisent à le vérifier) et assez spécifique pour ne pas
   attraper un écran de contenu ; `BlockTest` vérifie que Messages, profils, recherche et

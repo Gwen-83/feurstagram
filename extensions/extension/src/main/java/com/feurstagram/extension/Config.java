@@ -348,10 +348,11 @@ public final class Config {
     }
     /**
      * Instagram's own promotions ("Boost this post", "Try this feature"),
-     * fetched in batches by its QuickPromotion client; follows Ads until set.
+     * fetched in batches by its QuickPromotion client. Off by default: unlike the
+     * hidden surfaces it cancels the request, so it is an explicit choice.
      */
     public static boolean isPromotionsBlocked() {
-        return getBlocked("block_promotions", getConfigured("block_ads"));
+        return getBlocked("block_promotions", false);
     }
     /**
      * Whether the stories tray is shown at the top of the Messages inbox. Off by

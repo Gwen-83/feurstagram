@@ -2,7 +2,7 @@
 
 ## What is Feurstagram?
 
-Feurstagram is an open-source Android patch for Instagram that removes distracting features such as feed, Reels, Explore, ads and telemetry while keeping useful features like DMs, stories, profiles, search and notifications.
+Feurstagram is an open-source Android patch for Instagram that removes distracting features such as feed, Reels, Explore and ads while keeping useful features like DMs, stories, profiles, search and notifications.
 
 ## Is Feurstagram affiliated with Instagram or Meta?
 
@@ -35,6 +35,12 @@ Use the clone APK if you want to keep the official Instagram app installed at th
 ## Can my Instagram account be banned?
 
 Feurstagram is unofficial and modifies the Instagram Android app. This may violate Instagram's terms of service. Use it at your own risk.
+
+Since this version, Feurstagram keeps Instagram's own requests by default (hidden content is filtered after it arrives, telemetry is sent natively), which makes it look closer to the stock app. This does not guarantee protection from account restrictions. The privacy levels 2 and 3 block requests again and are opt-in.
+
+## Are hidden contents still downloaded?
+
+Yes. Instagram still sends its normal API requests and Feurstagram empties the hidden lists once the response arrives. This can use more data than older builds. Images and videos of removed posts are not fetched, and no fake views or interactions are generated.
 
 ## Why not use a WebView wrapper?
 

@@ -767,7 +767,7 @@ public final class Settings {
 
     private static String privacySummary() {
         if (Config.isStrictPrivacyModeEnabled()) return "Level 3 of 3: very strict";
-        return Config.isPrivacyModeEnabled() ? "Level 2 of 3: privacy mode" : "Level 1 of 3: standard blocking";
+        return Config.isPrivacyModeEnabled() ? "Level 2 of 3: privacy mode" : "Level 1 of 3: Instagram's own requests";
     }
 
     private static void buildSurfaces(Context context, LinearLayout column) {
@@ -1390,10 +1390,14 @@ public final class Settings {
         sealGroup(context, privacy);
 
         LinearLayout report = addSection(context, column, "Transparency");
-        int total = 0;
-        for (Block.Reason reason : Block.Reason.values()) total += Block.blockedCount(reason);
+        int hidden = 0, blocked = 0;
+        for (Block.Reason reason : Block.Reason.values()) {
+            if (reason.hidden) hidden += Block.blockedCount(reason);
+            else blocked += Block.blockedCount(reason);
+        }
         addSectionRow(context, report, "eye_off", "What is blocked",
-                total + " request(s) blocked since Instagram started", () -> showCard(context, "What is blocked",
+                hidden + " response(s) hidden, " + blocked + " request(s) blocked since Instagram started",
+                () -> showCard(context, "What is blocked",
                         blockedExplanation(), null, null, null, "Close", null));
         sealGroup(context, report);
     }
@@ -1402,8 +1406,12 @@ public final class Settings {
     private static String blockedExplanation() {
         StringBuilder text = new StringBuilder("Since Instagram started:\n");
         for (Block.Reason reason : Block.Reason.values()) {
-            text.append("• ").append(reason.label).append(": ").append(Block.blockedCount(reason)).append('\n');
+            text.append("• ").append(reason.label).append(": ").append(Block.blockedCount(reason))
+                    .append(reason.hidden ? " hidden\n" : " blocked\n");
         }
+        text.append("\nHidden surfaces are still requested, as on stock Instagram: their content is "
+                + "emptied once it arrives. Only promotions and the privacy levels cancel requests, "
+                + "and only when you turn them on.\n");
         int through = Block.letThroughCount();
         text.append("\nTracking-like requests let through: ").append(through).append('\n');
         for (String path : Block.letThroughPaths()) text.append("  ").append(path).append('\n');
@@ -1412,10 +1420,10 @@ public final class Settings {
                     ? "These are not on any list yet: the report in Diagnostics helps add them.\n"
                     : "A higher privacy level blocks more of them.\n");
         }
-        appendEndpoints(text, "Always blocked", true, Block.ALWAYS);
-        appendEndpoints(text, "Ads", Config.isAdsBlocked(), Block.ADS);
-        appendEndpoints(text, "Instagram promotions", Config.isPromotionsBlocked(), Block.PROMOTIONS);
-        appendEndpoints(text, "Suggestions", Config.isSuggestedBlocked(), Block.SUGGESTED);
+        appendEndpoints(text, "Reels, hidden on arrival", Config.isReelsBlocked(), Block.REELS);
+        appendEndpoints(text, "Ads, hidden on arrival", Config.isAdsBlocked(), Block.ADS);
+        appendEndpoints(text, "Suggestions, hidden on arrival", Config.isSuggestedBlocked(), Block.SUGGESTED);
+        appendEndpoints(text, "Instagram promotions, blocked", Config.isPromotionsBlocked(), Block.PROMOTIONS);
         appendEndpoints(text, "Level 2, privacy mode",
                 Config.isPrivacyModeEnabled() || Config.isStrictPrivacyModeEnabled(), Block.PRIVACY_TRACKING_PATHS);
         appendEndpoints(text, "Level 3, very strict", Config.isStrictPrivacyModeEnabled(), Block.STRICT_PRIVACY_TRACKS);
@@ -2527,14 +2535,21 @@ public final class Settings {
     private static String supportText(String key) {
         if (key.equals("auto_update")) return "Check GitHub for a new version on launch.";
         if (key.equals("beta_updates")) return "Allow beta and preview builds to appear in the updater.";
-        if (key.equals("privacy_mode")) return "Block analytics, telemetry and tracking endpoints beyond the normal content filter.";
-        if (key.equals("strict_privacy_mode")) return "Apply the stricter privacy filter for telemetry, attribution and tracking domains.";
+        if (key.equals("privacy_mode")) {
+            return "Block Instagram's logging, analytics, tracking and shopping requests. A client that "
+                    + "sends none of them stands out: use at your own risk for your account.";
+        }
+        if (key.equals("strict_privacy_mode")) {
+            return "Also block performance data, uploads to Meta and \"seen\" receipts. The most visible "
+                    + "to Instagram: use at your own risk for your account.";
+        }
         if (key.equals("block_ads")) {
-            return "Ad requests of stories, Reels, profiles, Explore and Direct. Sponsored Reels go with them "
+            return "Ads delivered to stories, Reels, profiles, Explore and Direct. Sponsored Reels go with them "
                     + "even when Reels are shown.";
         }
         if (key.equals("block_promotions")) {
-            return "Instagram's own prompts: boost a post, try a feature, turn on notifications.";
+            return "Instagram's own prompts: boost a post, try a feature, turn on notifications. "
+                    + "Cancels the request instead of hiding the answer.";
         }
         if (key.equals("block_ads_feed")) return "Sponsored posts and ad units inside the home feed.";
         if (key.equals("block_suggested")) return "\"Suggested for you\" accounts on profiles, search and Direct.";

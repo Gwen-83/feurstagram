@@ -49,7 +49,7 @@ final class Registry {
             new Toggle("block_suggested_stories", "Suggested accounts in the story tray", true, "block_suggested"),
             new Toggle("block_ads", "Ads in stories, Reels, profiles and DMs", true, null),
             new Toggle("block_ads_feed", "Sponsored posts in the feed", true, "block_ads"),
-            new Toggle("block_promotions", "Instagram promotions", true, "block_ads"),
+            new Toggle("block_promotions", "Instagram promotions", false, null),
             new Toggle("block_notifications", "Notifications button", false, null),
             new Toggle("limit_following_feed", "Following feed only", false, null),
             new Toggle("show_stories_in_messages", "Stories in Messages", false, null),
@@ -80,7 +80,7 @@ final class Registry {
     static final String[] EXPERIMENTAL = {
             "show_stories_in_messages", // forces a navigation layout, three inbox variants
             "strict_privacy_mode",      // cuts performance data Instagram may miss
-            "block_promotions",         // promotions may also arrive over GraphQL
+            "block_promotions",         // cancels the request; promotions may also arrive over GraphQL
     };
 
     static boolean isExperimental(String key) {

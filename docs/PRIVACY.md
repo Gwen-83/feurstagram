@@ -24,16 +24,28 @@ Authentication is handled by Instagram inside the app.
 
 ## Network behavior
 
-Feurstagram may block or modify some Instagram app behavior depending on the active patches.
+By default Instagram's requests are left as they are: the feed, stories, Explore, Reels,
+suggestion and ad requests still go out, and the surfaces you hide are emptied **after**
+their response arrives (only successful responses; HTTP errors, checkpoints and security
+notices keep Instagram's own handling). Logging, "seen" receipts, statistics, uploads and
+commerce requests are sent natively. Hidden content therefore still uses mobile data. No
+fake views, interactions or periodic traffic are generated.
 
-Settings › Privacy › **What is blocked** lists every blocked path, by level, and how many
-requests each category blocked since Instagram started:
+Only what you opt into cancels requests:
 
-| Level | Setting | What it adds |
+| Level | Setting | What it blocks |
 |---|---|---|
-| 1 | always | analytics, "seen" receipts, commerce, and the content you chose to hide |
-| 2 | Privacy mode | telemetry, metrics, tracking and attribution paths |
-| 3 | Very strict privacy | Meta client events, performance logging (may cost Instagram some performance data) |
+| 1 | default | nothing: hidden surfaces are filtered on arrival |
+| 2 | Privacy mode | logging, telemetry, metrics, tracking, attribution, statistics and shopping paths |
+| 3 | Very strict privacy | also Meta client events, performance logging, uploads to Meta and "seen" receipts |
+| – | Instagram promotions | `qp/batch_fetch/` ("Boost this post"…) |
+
+Levels 2 and 3 make the app look less like stock Instagram: a client that never reports
+what it showed stands out. Use them at your own risk for your account.
+`/async_critical_notices/` (security and account notices) is never blocked.
+
+Settings › Privacy › **What is blocked** lists these paths and counts, since Instagram
+started, the responses hidden and the requests blocked per category.
 
 The same card counts **tracking-like requests let through**: requests whose path looks
 like tracking (`logging`, `telemetry`, `metrics`…) and that no list caught. A few of

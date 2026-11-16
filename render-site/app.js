@@ -1,13 +1,21 @@
-// Each app reads its update manifest straight from its Cloudflare R2 bucket: the
-// same file the app itself checks, so the page follows every release with no
-// copy to maintain here. Both buckets need a CORS rule allowing GET from this
-// site: [{ "AllowedOrigins": ["*"], "AllowedMethods": ["GET", "HEAD"] }].
+// Each app reads its update manifest from its Cloudflare R2 bucket: the same file
+// the app itself checks, so the page follows every release with no copy to
+// maintain here. Sources are tried in order; the first that answers wins.
+//
+// Reading the bucket from the browser needs a CORS rule on it:
+//   [{ "AllowedOrigins": ["*"], "AllowedMethods": ["GET", "HEAD"] }]
+// Without it, a Render rewrite can serve the same file from this site's own
+// origin (Settings → Redirects/Rewrites, action Rewrite):
+//   /manifests/feurstagram.json → https://pub-8fc93b….r2.dev/version.json
+// If no source answers, the button still downloads `fallbackUrl`, an address that
+// always holds the latest APK.
 const FEURSTAGRAM_BUCKET = "https://pub-8fc93b304f734838871d16cf8dfe2dc5.r2.dev";
 const SPOTIFEUR_BUCKET = "https://pub-3883f87e70a0407889afd7ce59302282.r2.dev";
 
 const apps = {
   feurstagram: {
-    sources: [`${FEURSTAGRAM_BUCKET}/version.json`],
+    sources: [`${FEURSTAGRAM_BUCKET}/version.json`, "/manifests/feurstagram.json"],
+    fallbackUrl: `${FEURSTAGRAM_BUCKET}/feurstagram.apk`,
     // version.json: { versionCode, versionName, apkUrl, sha256, releaseNotes }
     read(data) {
       return {
@@ -122,13 +130,19 @@ async function loadApp(section) {
     }
     renderMarkdown(field("notes"), release.notes);
   } catch (error) {
-    field("version").textContent = "Indisponible";
+    console.error(`${section.dataset.app}: chargement impossible`, error);
     field("meta").textContent = "—";
+    if (app.fallbackUrl) {
+      field("version").textContent = "Dernière version";
+      field("link").href = app.fallbackUrl;
+      renderMarkdown(field("notes"), "Les notes de version ne sont pas disponibles pour le moment.");
+      return;
+    }
+    field("version").textContent = "Indisponible";
     field("link").removeAttribute("href");
     field("link").classList.add("disabled");
     field("link").textContent = "Téléchargement indisponible";
     renderMarkdown(field("notes"), "Impossible de charger la version pour le moment.");
-    console.error(`${section.dataset.app}: chargement impossible`, error);
   }
 }
 

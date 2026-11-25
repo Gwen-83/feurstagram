@@ -246,6 +246,49 @@ public final class Hiders {
         return false;
     }
 
+    private static boolean commentHiderInstalled;
+
+    /**
+     * Comment controls with no flag of their own are taken off the screen on
+     * every layout pass of any window that has one, while comments are blocked.
+     */
+    static void installCommentButtonHider() {
+        if (commentHiderInstalled || !Comments.hidden()) return;
+        commentHiderInstalled = true;
+        Windows.add(root -> root.getViewTreeObserver().addOnGlobalLayoutListener(() -> hideCommentButtons(root)));
+    }
+
+    private static int storyCommentButtonId = -1;
+    private static int commentComposerId = -1;
+
+    /**
+     * The story viewer's comment (bubble) button, and the "Add a comment…" bar
+     * under a reel opened on its own (with its row, which only holds that bar and
+     * a camera shortcut).
+     */
+    private static void hideCommentButtons(View root) {
+        try {
+            if (storyCommentButtonId == -1) {
+                storyCommentButtonId = resolveId(root.getContext(), Ids.STORY_COMMENT_BUTTON);
+                commentComposerId = resolveId(root.getContext(), Ids.COMMENT_COMPOSER);
+            }
+            hideView(storyCommentButtonId == 0 ? null : root.findViewById(storyCommentButtonId));
+            View composer = commentComposerId == 0 ? null : root.findViewById(commentComposerId);
+            if (composer != null && composer.getParent() instanceof ViewGroup
+                    && ((ViewGroup) composer.getParent()).getChildCount() == 1) {
+                hideView((View) composer.getParent());
+            } else {
+                hideView(composer);
+            }
+        } catch (Throwable ignored) {
+            // the controls stay
+        }
+    }
+
+    private static void hideView(View view) {
+        if (view != null && view.getVisibility() != View.GONE) view.setVisibility(View.GONE);
+    }
+
     /**
      * The tab whose long-press opens the settings: Home while it is on the bar,
      * otherwise the first visible icon still shown on the bar. Null until the bar

@@ -43,6 +43,7 @@ public class RegistryTest {
         out.put("block_promotions", Config.isPromotionsBlocked());
         out.put("block_notifications", Config.isNotificationsButtonBlocked());
         out.put("block_threads_button", Config.isThreadsButtonBlocked());
+        out.put("block_comments", Config.isCommentsBlocked());
         out.put("limit_following_feed", Config.isFollowingFeedOnly());
         out.put("show_stories_in_messages", Config.isStoriesInMessagesShown());
         out.put("nav_show_home", Config.isNavTabShown("nav_show_home"));
@@ -53,7 +54,11 @@ public class RegistryTest {
         out.put("nav_show_profile", Config.isNavTabShown("nav_show_profile"));
         out.put("privacy_mode", Config.isPrivacyModeEnabled());
         out.put("strict_privacy_mode", Config.isStrictPrivacyModeEnabled());
+        out.put("ghost_dm_seen", Config.isGhostDmSeen());
+        out.put("ghost_typing", Config.isGhostTyping());
+        out.put("ghost_story_views", Config.isGhostStoryViews());
         out.put("force_sdr", Config.isForceSdr());
+        out.put("grayscale", Config.isGrayscale());
         out.put("hide_toasts", Config.arePopupsHidden());
         out.put("auto_update", Config.isAutoUpdateEnabled());
         out.put("beta_updates", Config.isBetaUpdatesEnabled());

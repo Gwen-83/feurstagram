@@ -103,15 +103,22 @@ public final class Block {
             "/commerce/product_collections/ads_collection_page/",
     };
 
-    /**
-     * Reels delivered outside the Reels tab ("injected" into other surfaces).
-     * No trailing slash: the family has a "_www" sibling
-     * (/feed/injected_reels_media_www/) that a slash-terminated match misses.
-     */
+    /** The Reels tab and the reels chained after one. */
     static final String[] REELS = {
             "/clips/home/",
             "/clips/discover",
             "/clips/get_blend_medias/",
+    };
+
+    /**
+     * Story ads, injected between the stories of the people you follow (and in
+     * the reels viewer). They follow the Ads toggle, not Reels: with Reels hidden
+     * and ads allowed they stay, and with ads blocked they go even when Reels and
+     * Stories are shown (upstream #177-#185). Filtered on arrival, not cancelled,
+     * so the stories viewer never sees a failed request. No trailing slash: the
+     * family has a "_www" sibling (/feed/injected_reels_media_www/).
+     */
+    static final String[] INJECTED_ADS = {
             "/feed/injected_reels_media",
     };
 
@@ -138,6 +145,18 @@ public final class Block {
             "/api/v1/commerce/",
             "/api/v1/shopping/",
             "/api/v1/sellable_items/",
+            // Measured on Instagram 456 (upstream 456.0.0.53.78): Pigeon/Falco event
+            // batches go to <host>/pigeon_nest or <host>/logging_client_events
+            // (graph.instagram.com, graph.facebook.com). Matched as paths: a URI's
+            // path never holds the host.
+            "/pigeon_nest",
+            "/logging_client_events",
+            // Which experiment flags the app read, uploaded as its own log.
+            "/launcher/mobileconfiglogging/",
+            // Impressions of the activity feed's rows.
+            "/news/log/",
+            // Meta's ad-measurement pixel, injected into pages of the in-app browser.
+            "/fbevents.js",
     };
 
     /**
@@ -146,15 +165,13 @@ public final class Block {
      * "seen" receipts of media. A client that never reports what it showed is easy
      * to tell from a stock one. The seen entry is the form shown on the Privacy
      * page; it never matches as a needle and is caught by {@link #isMediaSeen}.
-     * {@code logging_client_events} is Meta's client-events sink (on
-     * graph.facebook.com and graph.instagram.com): it is matched as a path, since
-     * a URI's path never holds the host.
+     * Meta's client-events sink ({@code logging_client_events}) moved to level 2
+     * with the other Pigeon/Falco batches.
      */
     static final String[] STRICT_PRIVACY_TRACKS = {
             "/fb_telemetry/",
             "/performance/",
             "/event_logging/",
-            "/logging_client_events",
             "/fizz/",
             "/api/v1/ads/",
             "/api/v1/fbupload/",
@@ -181,7 +198,9 @@ public final class Block {
         ADS("Ads", false),
         PROMOTIONS("Instagram promotions", false),
         PRIVACY("Tracking (privacy mode)", false),
-        STRICT("Tracking (very strict privacy)", false);
+        STRICT("Tracking (very strict privacy)", false),
+        GHOST("Story views (ghost mode)", false),
+        COMMENTS("Comment lists", false);
 
         final String label;
         /** Filtered after reception (the request went out) rather than cancelled. */
@@ -223,7 +242,9 @@ public final class Block {
             return Reason.CONTENT;
         }
         if (Config.isSuggestedBlocked() && containsAny(path, SUGGESTED)) return Reason.SUGGESTED;
-        if (Config.isAdsBlocked() && containsAny(path, ADS)) return Reason.ADS;
+        if (Config.isAdsBlocked() && (containsAny(path, ADS) || containsAny(path, INJECTED_ADS))) {
+            return Reason.ADS;
+        }
         return null;
     }
 
@@ -269,6 +290,12 @@ public final class Block {
         // found. Always false in a release build.
         if (DebugBridge.isNetworkTraceEnabled()) Log.i("FeurNet", path);
 
+        if (isOpenedReel(uri)) openedReelStarted(uri);
+
+        // Ghost mode and Comments: off by default, independent of the privacy levels.
+        if (Config.isCommentsBlocked() && Comments.isCommentList(path)) throw blocked(Reason.COMMENTS);
+        if (Ghost.hideStoryViews() && Ghost.isStorySeen(uri)) throw blocked(Reason.GHOST);
+
         // Ad deliveries never leave the phone. Sponsored units that come inside a
         // content response (feed, stories) are still dropped on arrival.
         if (Config.isAdsBlocked() && containsAny(path, ADS)) throw blocked(Reason.ADS);
@@ -287,6 +314,66 @@ public final class Block {
             LET_THROUGH.incrementAndGet();
             if (LET_THROUGH_PATHS.size() < MAX_LET_THROUGH_PATHS) {
                 LET_THROUGH_PATHS.add(path.replaceAll("\\d{4,}", "<id>"));
+            }
+        }
+    }
+
+    // --- A reel opened on its own (a link, a share in a story or a DM) ------------
+
+    /**
+     * The reel viewer opened on one reel asks for that reel ({@code /clips/items/}
+     * with its id) and, at the same time, for the reels to scroll to after it
+     * ({@code /clips/discover/stream/}). With Reels blocked the second one comes back
+     * empty, and after a cache wipe it can land first: the viewer then has nothing
+     * at all to show and fails ("Something went wrong", upstream #184), while a
+     * second tap works from the cache. So an emptied stream waits for the opened
+     * reel's own request to finish first, never longer than {@link #OPENED_REEL_WAIT_MS}.
+     */
+    static final long OPENED_REEL_WAIT_MS = 2500L;
+    /** How long a started request counts as in flight if its end is never seen. */
+    private static final long OPENED_REEL_STALE_MS = 6000L;
+    private static final java.util.Map<URI, Long> OPENED_REELS = new java.util.HashMap<>();
+
+    static boolean isOpenedReel(URI uri) {
+        if (uri == null) return false;
+        String path = uri.getPath();
+        String query = uri.getRawQuery();
+        return path != null && path.contains("/clips/items/") && query != null && query.contains("clips_media_ids");
+    }
+
+    static boolean isReelChaining(URI uri) {
+        return uri != null && uri.getPath() != null && uri.getPath().contains("/clips/discover/stream/");
+    }
+
+    static void openedReelStarted(URI uri) {
+        synchronized (OPENED_REELS) {
+            OPENED_REELS.put(uri, System.currentTimeMillis());
+        }
+    }
+
+    static void openedReelDone(URI uri) {
+        synchronized (OPENED_REELS) {
+            if (OPENED_REELS.remove(uri) != null) OPENED_REELS.notifyAll();
+        }
+    }
+
+    /** Wait (bounded) until no opened-reel request is in flight. */
+    static void awaitOpenedReels() {
+        long deadline = System.currentTimeMillis() + OPENED_REEL_WAIT_MS;
+        synchronized (OPENED_REELS) {
+            while (true) {
+                long now = System.currentTimeMillis();
+                java.util.Iterator<Long> started = OPENED_REELS.values().iterator();
+                while (started.hasNext()) {
+                    if (now - started.next() > OPENED_REEL_STALE_MS) started.remove();
+                }
+                if (OPENED_REELS.isEmpty() || now >= deadline) return;
+                try {
+                    OPENED_REELS.wait(deadline - now);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    return;
+                }
             }
         }
     }

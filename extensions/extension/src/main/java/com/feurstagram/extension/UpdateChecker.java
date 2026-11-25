@@ -89,8 +89,8 @@ public final class UpdateChecker implements Runnable {
      * other way kept offering itself (issue: "Update available" to the version
      * already running).
      */
-    static final int CURRENT_CUSTOM_VERSION_CODE = 20;
-    static final String CURRENT_CUSTOM_VERSION_NAME = "1.3.1";
+    static final int CURRENT_CUSTOM_VERSION_CODE = 21;
+    static final String CURRENT_CUSTOM_VERSION_NAME = "1.4.0";
 
     /**
      * What this release changed, as shown by "What's new" after the update and by
@@ -100,32 +100,25 @@ public final class UpdateChecker implements Runnable {
      * "Update available" page.
      */
     static final String CURRENT_CUSTOM_RELEASE_NOTES =
-            "# Feurstagram 1.3.1\n"
+            "# Feurstagram 1.4.0\n"
+            + "\n"
+            + "## Instagram 456\n"
+            + "- Basé sur Instagram 456.0.0.53.78.\n"
+            + "\n"
+            + "## Nouveau\n"
+            + "- Ghost mode (Settings › Privacy), trois options désactivées par défaut : masquer vos accusés de lecture dans les messages, masquer « en train d’écrire… », regarder les stories sans apparaître dans leurs vues.\n"
+            + "- Niveaux de gris (Settings › Display and popups) : Instagram sans couleur, photos, Stories et vidéos Reels comprises. Uniquement à l’écran : ce que vous enregistrez ou partagez garde ses couleurs.\n"
+            + "- Commentaires (Blocked surfaces › Everywhere else, expérimental) : retire les boutons, compteurs et aperçus de commentaires sur les posts, les Reels et les stories.\n"
             + "\n"
             + "## Confidentialité\n"
-            + "- La télémétrie, les trackers, les pubs et les promotions d’Instagram sont de nouveau bloqués par défaut, avant même de quitter le téléphone (niveau 3 de Privacy).\n"
-            + "- Pour laisser passer la télémétrie, repassez Privacy au niveau 1. Les réglages que vous aviez déjà changés sont conservés, et les avis de sécurité du compte ne sont jamais bloqués.\n"
+            + "- Le niveau 2 de Privacy bloque aussi les envois d’analytics d’Instagram 456 (Pigeon/Falco, journal des expériences, impressions de l’activité, pixel publicitaire du navigateur intégré). Connexion, vérifications de sécurité et messages ne sont pas concernés.\n"
             + "\n"
-            + "## Instagram 456 (1.3.0)\n"
-            + "- Basé sur Instagram 456.0.0.24.78.\n"
-            + "\n"
-            + "## Profil (1.3.0)\n"
-            + "- Nouveau bouton FeurStagram (icône diamant) dans l’en-tête de votre profil, à côté du menu ☰ : un tap ouvre les réglages. Le long-press sur Home fonctionne toujours.\n"
-            + "- Le raccourci Threads du profil est masqué par défaut. Pour le remettre : Blocked surfaces › Profile › Threads button.\n"
-            + "\n"
-            + "## Mises à jour (1.3.0)\n"
-            + "- Un point rouge sur le bouton du profil signale une mise à jour jusqu’à son installation ; les réglages s’ouvrent alors sur « Update available ».\n"
-            + "- La page « Update available » ne revient plus à chaque ouverture de l’app : au plus une fois par jour pour une même version.\n"
-            + "- Une version trop ancienne affiche « Update required » avec l’explication.\n"
-            + "\n"
-            + "## Contenu masqué (1.3.0)\n"
-            + "- Instagram charge le fil, les stories, Explore, les Reels et les suggestions comme d’habitude, et Feurstagram vide ce qui est masqué à l’arrivée. Cela consomme un peu plus de données.\n"
-            + "- Nouveau réglage « Instagram promotions » (expérimental) pour les invites du type « Booster ce post ».\n"
-            + "\n"
-            + "## Réglages (1.3.0)\n"
-            + "- Pause des filtres pour 15 minutes à 1 heure, planning « Work hours », preset « Anti-obsession » et partage d’un preset.\n"
-            + "- Page Diagnostics : ce qui fonctionne sur votre Instagram, quoi faire sinon, et un rapport à copier.\n"
-            + "- Chaque ligne dit si elle est verrouillée, indisponible ou sans effet ; Done récapitule les changements avant de redémarrer.";
+            + "## Corrections\n"
+            + "- Plus de pubs dans les Reels et les Stories : avec Ads bloqué, les reels et stories sponsorisés ne passent plus, même quand Reels et Stories sont affichés.\n"
+            + "- Les réglages s’ouvrent toujours : plus de « Feurstagram settings unavailable here » depuis le bouton du profil ou le long-press sur Home.\n"
+            + "- « Share externally » fonctionne de nouveau sur les Reels et les posts : la feuille de partage Android s’ouvre.\n"
+            + "- Les reels partagés s’ouvrent au premier tap, même avec Reels bloqué, sans « Something went wrong ».\n"
+            + "- Stories in Messages fonctionne sur Instagram 456.0.0.53.78.";
 
     /** Action prefix for the per-session PackageInstaller status callback. */
     private static final String INSTALL_ACTION = "com.feurstagram.extension.INSTALL_STATUS";

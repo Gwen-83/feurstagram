@@ -62,6 +62,15 @@ public class JsonContentFilterTest {
                         + "\"more_available\":false,\"paging_info\":{\"more_available\":false,\"max_id\":\"123\"}}");
     }
 
+    /** /api/v1/ads/async_ads/: the ads injected client-side between Reels and Stories. */
+    @Test
+    public void injectedAdListsAreEmptiedAndTheirPagingStops() {
+        check("{\"ad_media_items\":[{\"id\":\"1\"}],\"netego_media_items\":[{\"id\":\"2\"}],"
+                        + "\"more_available_ad_media\":true,\"status\":\"ok\"}",
+                "{\"ad_media_items\":[],\"netego_media_items\":[],"
+                        + "\"more_available_ad_media\":false,\"status\":\"ok\"}");
+    }
+
     @Test
     public void objectsBecomeEmptyObjectsAndScalarsStay() {
         check("{\"tray\": [], \"items\": null, \"reels\": {\"123\": {\"items\": [1]}}, \"num_results\": 12}",

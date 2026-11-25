@@ -203,6 +203,98 @@ public class BlockTest {
         }
     }
 
+    /** Pigeon/Falco batches and the other 456 analytics sinks belong to level 2. */
+    @Test
+    public void level2CancelsThe456AnalyticsSinks() {
+        String[] sinks = {"/pigeon_nest", "/logging_client_events", "/launcher/mobileconfiglogging/",
+                "/api/v1/news/log/", "/tr/fbevents.js"};
+        FakePrefs.install();
+        try {
+            privacyOff();
+            for (String path : sinks) assertTrue(path, !blocked(path));
+            Config.setBlocked("privacy_mode", true);
+            for (String path : sinks) assertTrue(path, blocked(path));
+            // Sign-in, challenges and messages keep going.
+            for (String path : new String[]{"/api/v1/accounts/login/", "/api/v1/challenge/",
+                    "/api/v1/direct_v2/inbox/", "/api/v1/launcher/mobileconfig/"}) {
+                assertTrue(path, !blocked(path));
+            }
+        } finally {
+            FakePrefs.uninstall();
+        }
+    }
+
+    /** Story ads follow the Ads toggle, whatever Reels and Stories are set to. */
+    @Test
+    public void storyAdsFollowAdsNotReels() {
+        String injected = "/api/v1/feed/injected_reels_media_www/";
+        FakePrefs.install();
+        try {
+            Config.setBlocked("block_reels", false);
+            Config.setBlocked("block_stories", false);
+            assertEquals(Block.Reason.ADS, Block.hiddenReason(URI.create(HOST + injected)));
+            // Filtered on arrival, never cancelled: the stories viewer sees no failure.
+            assertTrue(!blocked(injected));
+            Config.setBlocked("block_ads", false);
+            assertTrue(!hidden(injected));
+            Config.setBlocked("block_reels", true);
+            assertTrue(!hidden(injected));
+        } finally {
+            FakePrefs.uninstall();
+        }
+    }
+
+    @Test
+    public void ghostStoryViewsAndCommentListsAreOptIn() {
+        String storySeen = "/api/v2/media/seen/?reel=1&live_vod=0";
+        String comments = "/api/v1/media/123_456/comments/";
+        FakePrefs.install();
+        try {
+            privacyOff();
+            assertTrue(!blocked(storySeen));
+            assertTrue(!blocked(comments));
+            Config.setBlocked("ghost_story_views", true);
+            Config.setBlocked("block_comments", true);
+            assertTrue(blocked(storySeen));
+            assertTrue(blocked(comments));
+            // Posting a comment, and seen receipts of other media, are not concerned.
+            assertTrue(!blocked("/api/v1/media/123_456/comment/"));
+            assertTrue(!blocked("/api/v2/media/seen/"));
+        } finally {
+            FakePrefs.uninstall();
+        }
+    }
+
+    @Test
+    public void anOpenedReelIsRecognisedApartFromItsChaining() {
+        assertTrue(Block.isOpenedReel(URI.create(HOST + "/api/v1/clips/items/?clips_media_ids=%5B%22123%22%5D")));
+        assertTrue(!Block.isOpenedReel(URI.create(HOST + "/api/v1/clips/items/")));
+        assertTrue(!Block.isOpenedReel(null));
+        assertTrue(Block.isReelChaining(URI.create(HOST + "/api/v1/clips/discover/stream/")));
+        assertTrue(!Block.isReelChaining(URI.create(HOST + "/api/v1/clips/home/")));
+    }
+
+    @Test
+    public void anEmptiedChainingWaitsForTheOpenedReelButNotForever() {
+        URI opened = URI.create(HOST + "/api/v1/clips/items/?clips_media_ids=%5B%22123%22%5D");
+        Block.openedReelStarted(opened);
+        new Thread(() -> {
+            try { Thread.sleep(100); } catch (InterruptedException ignored) { }
+            Block.openedReelDone(opened);
+        }).start();
+        long start = System.currentTimeMillis();
+        Block.awaitOpenedReels();
+        long waited = System.currentTimeMillis() - start;
+        assertTrue("waited " + waited, waited >= 50 && waited < Block.OPENED_REEL_WAIT_MS);
+
+        Block.openedReelStarted(opened); // never finishes
+        start = System.currentTimeMillis();
+        Block.awaitOpenedReels();
+        waited = System.currentTimeMillis() - start;
+        assertTrue("waited " + waited, waited >= Block.OPENED_REEL_WAIT_MS - 50);
+        Block.openedReelDone(opened);
+    }
+
     @Test
     public void aHiddenFeedDropsEveryUnitAtParse() {
         assertEquals("feurstagram_blocked", Block.replaceFeedItemType("media_or_ad"));

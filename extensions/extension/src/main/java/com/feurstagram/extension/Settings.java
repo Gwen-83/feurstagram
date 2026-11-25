@@ -4,7 +4,6 @@ import android.app.Activity;
 import android.app.Dialog;
 import android.animation.ValueAnimator;
 import android.content.Context;
-import android.content.ContextWrapper;
 import android.content.Intent;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
@@ -34,6 +33,7 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -122,6 +122,9 @@ public final class Settings {
     public static void installHomeTabWatcher(ViewGroup tabBar) {
         if (tabBar == null) return;
         Health.seen(Health.Hook.SETTINGS_ENTRY);
+        Activities.track(tabBar.getContext());
+        Grayscale.install(tabBar.getContext());
+        Hiders.installCommentButtonHider();
         tabBar.getViewTreeObserver().addOnGlobalLayoutListener(new HomeTabWatcher(tabBar));
         Hiders.installAll(tabBar);
         Context activity = getActivityContext(tabBar);
@@ -136,15 +139,15 @@ public final class Settings {
         UpdateChecker.check(activity);
     }
 
-    /** Unwrap a view's context down to the hosting Activity when possible. */
+    /**
+     * The live Activity hosting {@code view}, found by window token when the view's
+     * own context is not it (pre-inflated layouts, a view kept across an Activity
+     * re-creation). Falls back to the view's context when no Activity is alive.
+     */
     public static Context getActivityContext(View view) {
         if (view == null) return null;
-        Context context = view.getContext();
-        Context cursor = context;
-        while (cursor != null && !(cursor instanceof Activity) && cursor instanceof ContextWrapper) {
-            cursor = ((ContextWrapper) cursor).getBaseContext();
-        }
-        return cursor != null ? cursor : context;
+        Activity activity = Activities.forView(view);
+        return activity != null ? activity : view.getContext();
     }
 
     /** How far the settings page rises while it opens. */
@@ -152,12 +155,50 @@ public final class Settings {
     /** Length of the settings page's opening animation. */
     private static final long OPEN_DURATION_MS = 280L;
 
+    /** The settings window currently up, so a second tap does not stack another. */
+    private static WeakReference<SettingsDialog> sOpenDialog = new WeakReference<>(null);
+    /** Set while an opening waits for its Activity's window. */
+    private static boolean sOpening;
+    /** How many frames an opening may wait for the Activity's window. */
+    private static final int OPEN_ATTEMPTS = 20;
+
     public static void show(Context context) {
-        if (context == null) return;
+        if (context == null || sOpening) return;
+        SettingsDialog current = sOpenDialog.get();
+        if (current != null && current.isShowing()) return;
+        show(context, 0);
+    }
+
+    /**
+     * Open the settings over a live Activity. A dialog needs that Activity's
+     * window token, which is missing while the Activity is being (re)created, so
+     * the opening waits a few frames for it instead of failing ("Feurstagram
+     * settings unavailable here").
+     */
+    private static void show(Context context, int attempt) {
+        Activity activity = Activities.forContext(context);
+        if (activity == null) {
+            sOpening = false;
+            unavailable(context, null);
+            return;
+        }
+        if (!Activities.hasWindow(activity)) {
+            if (attempt >= OPEN_ATTEMPTS) {
+                sOpening = false;
+                unavailable(activity, null);
+                return;
+            }
+            sOpening = true;
+            new android.os.Handler(android.os.Looper.getMainLooper())
+                    .postDelayed(() -> show(context, attempt + 1), 50L);
+            return;
+        }
+        sOpening = false;
+        SettingsDialog dialog = null;
         try {
-            SettingsDialog dialog = new SettingsDialog(context);
+            dialog = new SettingsDialog(activity);
             dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
-            View content = buildContent(context, dialog);
+            View content = buildContent(activity, dialog);
             dialog.page = content;
             dialog.setContentView(content);
 
@@ -165,7 +206,7 @@ public final class Settings {
             // itself stays transparent (the page paints its own background), so what is
             // behind shows through until the page has settled.
             content.setAlpha(0f);
-            content.setTranslationY(dp(context, OPEN_RISE_DP));
+            content.setTranslationY(dp(activity, OPEN_RISE_DP));
             dialog.setOnShowListener(d -> content.animate()
                     .alpha(1f)
                     .translationY(0f)
@@ -176,14 +217,27 @@ public final class Settings {
             // Intercept Back (incl. predictive-back gesture) to restart on change.
             dialog.setOnCancelListener(d -> {
                 if (Config.isRestartPending()) {
-                    CacheCleaner.clearAndRestart(context);
+                    CacheCleaner.clearAndRestart(activity);
                 }
             });
 
             styleWindow(dialog, Color.TRANSPARENT, 0f);
             dialog.show();
+            sOpenDialog = new WeakReference<>(dialog);
         } catch (Throwable t) {
-            Toast.makeText(context, "Feurstagram settings unavailable here", Toast.LENGTH_LONG).show();
+            if (dialog != null) {
+                try { dialog.dismiss(); } catch (Throwable ignored) { /* never shown */ }
+            }
+            unavailable(activity, t);
+        }
+    }
+
+    private static void unavailable(Context context, Throwable cause) {
+        android.util.Log.w("Feurstagram", "settings could not open", cause);
+        Context target = context != null ? context : Config.getAppContext();
+        if (target != null) {
+            Toast.makeText(target.getApplicationContext(), "Feurstagram settings unavailable here",
+                    Toast.LENGTH_LONG).show();
         }
     }
 
@@ -652,7 +706,8 @@ public final class Settings {
             {"Reels and Explore", "block_reels", "block_friends_lane", "block_explore"},
             {"Messages", "block_notes", "block_instants"},
             {"Profile", "block_threads_button"},
-            {"Everywhere else", "block_suggested", "block_ads", "block_promotions", "block_notifications"},
+            {"Everywhere else", "block_suggested", "block_ads", "block_promotions", "block_comments",
+                    "block_notifications"},
     };
 
     private static int surfaceCount() {
@@ -771,9 +826,17 @@ public final class Settings {
         return saved == 0 ? "Custom composition" : "Custom composition, " + saved + " saved";
     }
 
+    private static final String[] GHOST_KEYS = {"ghost_dm_seen", "ghost_typing", "ghost_story_views"};
+
     private static String privacySummary() {
-        if (Config.isStrictPrivacyModeEnabled()) return "Level 3 of 3: very strict";
-        return Config.isPrivacyModeEnabled() ? "Level 2 of 3: privacy mode" : "Level 1 of 3: Instagram's own requests";
+        String level;
+        if (Config.isStrictPrivacyModeEnabled()) level = "Level 3 of 3: very strict";
+        else level = Config.isPrivacyModeEnabled() ? "Level 2 of 3: privacy mode" : "Level 1 of 3: Instagram's own requests";
+        int ghost = 0;
+        for (String key : GHOST_KEYS) {
+            if (Config.getConfigured(key)) ghost++;
+        }
+        return ghost == 0 ? level : level + ", ghost mode " + ghost + " of 3";
     }
 
     private static void buildSurfaces(Context context, LinearLayout column) {
@@ -1395,6 +1458,11 @@ public final class Settings {
         addRow(context, privacy, Registry.label("block_ads_feed"), "block_ads_feed", effective("block_ads_feed"));
         sealGroup(context, privacy);
 
+        // Privacy choices, not distractions: the permanent lock leaves them alone.
+        LinearLayout ghost = addSection(context, column, "Ghost mode");
+        for (String key : GHOST_KEYS) addRow(context, ghost, Registry.label(key), key, Config.getConfigured(key));
+        sealGroup(context, ghost);
+
         LinearLayout report = addSection(context, column, "Transparency");
         int hidden = 0, blocked = 0;
         for (Block.Reason reason : Block.Reason.values()) {
@@ -1428,11 +1496,16 @@ public final class Settings {
         }
         appendEndpoints(text, "Reels, hidden on arrival", Config.isReelsBlocked(), Block.REELS);
         appendEndpoints(text, "Ads, blocked", Config.isAdsBlocked(), Block.ADS);
+        appendEndpoints(text, "Story ads, hidden on arrival", Config.isAdsBlocked(), Block.INJECTED_ADS);
         appendEndpoints(text, "Suggestions, hidden on arrival", Config.isSuggestedBlocked(), Block.SUGGESTED);
         appendEndpoints(text, "Instagram promotions, blocked", Config.isPromotionsBlocked(), Block.PROMOTIONS);
         appendEndpoints(text, "Level 2, privacy mode",
                 Config.isPrivacyModeEnabled() || Config.isStrictPrivacyModeEnabled(), Block.PRIVACY_TRACKING_PATHS);
         appendEndpoints(text, "Level 3, very strict", Config.isStrictPrivacyModeEnabled(), Block.STRICT_PRIVACY_TRACKS);
+        appendEndpoints(text, "Ghost mode, story views blocked", Config.isGhostStoryViews(),
+                new String[] {"/api/v1/media/seen/?reel=<id>"});
+        appendEndpoints(text, "Comments, lists blocked", Config.isCommentsBlocked(),
+                new String[] {"/api/v1/media/<id>/comments/"});
         return text.toString().trim();
     }
 
@@ -1450,6 +1523,7 @@ public final class Settings {
     private static void buildDisplay(Context context, LinearLayout column) {
         LinearLayout display = addGroup(context, column);
         addRow(context, display, "Force dark (disable HDR)", "force_sdr", Config.isForceSdr());
+        addRow(context, display, Registry.label("grayscale"), "grayscale", Config.isGrayscale());
         addRow(context, display, "Instagram popups", "hide_toasts", Config.arePopupsHidden());
         sealGroup(context, display);
     }
@@ -1850,7 +1924,7 @@ public final class Settings {
     private static String displaySummary() {
         String dark = Config.isForceSdr() ? "Force dark on" : "Force dark off";
         String popups = Config.arePopupsHidden() ? "popups hidden" : "popups shown";
-        return dark + ", " + popups;
+        return dark + ", " + popups + (Config.isGrayscale() ? ", grayscale" : "");
     }
 
     private static String landingLabel(String value) {
@@ -2574,7 +2648,7 @@ public final class Settings {
         }
         if (key.equals("block_ads")) {
             return "Ads delivered to stories, Reels, profiles, Explore and Direct: their requests are cancelled. "
-                    + "Sponsored Reels go with them even when Reels are shown.";
+                    + "Sponsored Reels and story ads go with them even when Reels and Stories are shown.";
         }
         if (key.equals("block_promotions")) {
             return "Instagram's own prompts: boost a post, try a feature, turn on notifications. "
@@ -2588,6 +2662,20 @@ public final class Settings {
         if (key.equals("block_feed")) return "Hide the home feed entirely, with everything mixed into it.";
         if (key.equals("hide_toasts")) return "Hide every Instagram popup, including “couldn’t refresh feed”.";
         if (key.equals("force_sdr")) return "Keep blacks deep by stopping Instagram forcing HDR on the UI.";
+        if (key.equals("grayscale")) {
+            return "Show Instagram without colour: interface, photos, Stories and Reels videos. Only on "
+                    + "screen: what you save or share keeps its colours.";
+        }
+        if (key.equals("block_comments")) {
+            return "Hide comment buttons, counts and previews on posts, Reels and stories.";
+        }
+        if (key.equals("ghost_dm_seen")) {
+            return "People don't see when you read their messages. Chats you read stay unread here too.";
+        }
+        if (key.equals("ghost_typing")) return "People don't see \u201ctyping\u2026\u201d while you write to them.";
+        if (key.equals("ghost_story_views")) {
+            return "Watch stories without appearing in their viewers. Rings still turn grey for you.";
+        }
         if (key.equals("show_stories_in_messages")) {
             return "Show the story tray at the top of the Messages inbox, with the story camera "
                     + "a swipe away. Needs Stories unblocked; forces Instagram's tabbed layout.";

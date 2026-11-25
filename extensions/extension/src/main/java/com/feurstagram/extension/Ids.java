@@ -35,6 +35,8 @@ final class Ids {
     static final String NOTIFICATIONS_RAIL_TAB = "news_tab";
     static final String REELS_ACTION_BAR = "clips_viewer_action_bar";
     static final String REELS_TABS = "action_bar_tab_layout";
+    static final String STORY_COMMENT_BUTTON = "reel_viewer_comments_button";
+    static final String COMMENT_COMPOSER = "comment_composer_inner_layout";
 
     // Own profile header ("barcelona" is Threads' code name)
     static final String PROFILE_THREADS_BUTTON = "profile_header_barcelona_app_switcher_button";
@@ -83,6 +85,9 @@ final class Ids {
             new Entry(NOTIFICATIONS_RAIL_TAB, "Notifications button (large screens)", false, null),
             new Entry(REELS_ACTION_BAR, "Friends in Reels", false, "block_friends_lane"),
             new Entry(REELS_TABS, "Friends in Reels", false, "block_friends_lane"),
+            new Entry(STORY_COMMENT_BUTTON, "Comments: story viewer's comment button", false, "block_comments"),
+            new Entry(COMMENT_COMPOSER, "Comments: \u201cAdd a comment\u2026\u201d bar under a reel", false,
+                    "block_comments"),
             new Entry(PROFILE_THREADS_BUTTON, "Profile header: Threads button, FeurStagram button", false,
                     "block_threads_button"),
             new Entry(PROFILE_CREATE_BUTTON, "Profile header: FeurStagram button (fallback)", false, null),

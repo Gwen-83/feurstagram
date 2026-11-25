@@ -2,6 +2,33 @@
 
 Tous les changements notables de Feurstagram sont documentés ici.
 
+## [1.4.0] - 2026-11-25
+
+Reprise de l’upstream v456-0-0-53-78 (lots correctifs, confidentialité, affichage), adaptée aux niveaux Privacy, au registre des réglages et à Focus/Pause de Feurstagram. L’unlock timer de l’upstream n’est pas encore repris.
+
+### Ce qui change
+
+- **Instagram 456.0.0.53.78** : nouvelle base. Les 18 patches s’appliquent aussi sur 456.0.0.24.78. « Stories in Messages » retrouve l’onglet Home dans la mise à jour du panneau caméra, dont le registre est désormais chargé bien avant la vérification.
+- **Ghost mode** (Privacy, trois options désactivées par défaut, hors verrou permanent) : accusés « vu » des DM (la mutation `mark_thread_seen` n’est plus mise en file, la conversation reste non lue ici aussi), indicateur « typing… » (le composeur s’arrête après avoir enregistré le texte), vues des stories (`/media/seen/?reel=` annulé).
+- **Niveaux de gris** (Display, désactivé par défaut) : chaque fenêtre de l’app est composée avec une matrice de saturation nulle ; le lecteur vidéo passe par une TextureView tant que l’option est active. Seul l’écran change.
+- **Commentaires** (Blocked surfaces › Everywhere else, désactivé par défaut, verrouillable, expérimental) : état de la barre d’actions des posts, bouton commentaire des Reels, barre de réponse et aperçus des stories, bouton du lecteur de stories et barre « Add a comment… » ; la requête `/media/<id>/comments/` est annulée. Focus peut aussi les masquer.
+- **Niveau 2 de Privacy** : ajoute `/pigeon_nest`, `/logging_client_events` (auparavant au niveau 3), `/launcher/mobileconfiglogging/`, `/news/log/` et `/fbevents.js`.
+- **Pubs Reels et Stories** : `/feed/injected_reels_media` suit maintenant Ads et non plus Reels, filtré à l’arrivée ; `ad_media_items`, `netego_media_items` et `more_available_ad_media` sont vidés.
+- **Partage externe** : le bypass de signature n’accepte plus toutes les clés, seulement celle de l’APK installé (lue à l’exécution, donc valable pour la clé de release, une clé de test et le clone). La feuille de partage Android n’est plus prise pour une app Meta.
+- **Reel partagé** : un flux `/clips/discover/stream/` vidé attend (2,5 s au plus) la réponse du reel ouvert (`/clips/items/?clips_media_ids=`) avant d’arriver au lecteur.
+- **Ouverture des réglages** : l’Activity est retrouvée par jeton de fenêtre, l’ouverture attend jusqu’à 20 frames que la fenêtre soit prête, une seconde ouverture est ignorée, et le long-press de Home est réarmé à chaque layout.
+
+### Ce qui peut casser
+
+- Ghost mode « accusés de lecture » : les conversations lues restent non lues sur ce téléphone.
+- Ghost mode et niveau 2 rendent le client moins proche de l’app officielle : à vos risques pour le compte.
+- Commentaires, Ghost mode (DM, typing) : hooks trouvés par forme, pas encore testés sur appareil.
+- Niveaux de gris : ce qui reste sur une SurfaceView (live, certaines previews caméra) garde ses couleurs.
+
+### Revenir en arrière
+
+Désactiver l’option concernée dans les réglages, ou installer la 1.3.1 listée dans `release-history.json`.
+
 ## [1.3.1] - 2026-11-16
 
 ### Ce qui change

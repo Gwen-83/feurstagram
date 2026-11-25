@@ -321,6 +321,9 @@ public final class Config {
      */
     public static boolean isForceSdr() { return getBlocked("force_sdr", true); }
 
+    /** Whether Instagram is drawn in grayscale ({@link Grayscale}). Off by default; not a surface. */
+    public static boolean isGrayscale() { return getBlocked("grayscale", false); }
+
     /**
      * Whether the home feed is restricted to accounts you follow (chronological
      * "Following" feed) instead of the recommended feed. Off by default. The
@@ -373,6 +376,20 @@ public final class Config {
     public static boolean isNotesBlocked()     { return getBlocked("block_notes", true); }
     public static boolean isSuggestedBlocked() { return getBlocked("block_suggested", true); }
     public static boolean isAdsBlocked()       { return getBlocked("block_ads", true); }
+
+    /**
+     * Comment buttons, counts, previews and lists on posts, Reels and stories
+     * ({@link Comments}). Off by default; a surface, so the permanent lock keeps it.
+     */
+    public static boolean isCommentsBlocked()  { return getBlocked("block_comments", false); }
+
+    /**
+     * Ghost mode ({@link Ghost}): three privacy choices, all off by default. Not
+     * surfaces: the permanent lock never freezes them.
+     */
+    public static boolean isGhostDmSeen()      { return getBlocked("ghost_dm_seen", false); }
+    public static boolean isGhostTyping()      { return getBlocked("ghost_typing", false); }
+    public static boolean isGhostStoryViews()  { return getBlocked("ghost_story_views", false); }
 
     /**
      * Whether the notifications ("heart") button in the feed header is hidden.

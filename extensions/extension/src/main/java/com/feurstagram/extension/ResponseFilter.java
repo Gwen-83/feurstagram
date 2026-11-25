@@ -52,6 +52,10 @@ public final class ResponseFilter {
     public static ByteBuffer onBody(Object dispatcher, Object request, ByteBuffer body) {
         State state = RESPONSES.get(dispatcher);
         if (state == null || body == null) return body;
+        if (state.waitForOpenedReel) {
+            state.waitForOpenedReel = false;
+            Block.awaitOpenedReels();
+        }
         state.received += body.remaining();
         ByteBuffer delivered = body;
         if (state.filter != null) {
@@ -79,8 +83,13 @@ public final class ResponseFilter {
     static void start(Object dispatcher, URI uri, int status) {
         Block.Reason reason = status >= 200 && status < 300 ? Block.hiddenReason(uri) : null;
         if (reason != null) Block.countHidden(reason);
-        if (reason != null || DebugBridge.isNetworkTraceEnabled()) {
-            RESPONSES.put(dispatcher, new State(uri, status, reason != null));
+        // An opened reel's own request is followed to its end, see Block.awaitOpenedReels.
+        boolean openedReel = Block.isOpenedReel(uri);
+        if (reason != null || openedReel || DebugBridge.isNetworkTraceEnabled()) {
+            State state = new State(uri, status, reason != null);
+            state.uri = uri;
+            state.waitForOpenedReel = reason != null && Block.isReelChaining(uri);
+            RESPONSES.put(dispatcher, state);
         } else {
             RESPONSES.remove(dispatcher);
         }
@@ -93,6 +102,7 @@ public final class ResponseFilter {
 
     private static void finish(Object dispatcher, String event) {
         State state = RESPONSES.remove(dispatcher);
+        if (state != null && Block.isOpenedReel(state.uri)) Block.openedReelDone(state.uri);
         if (state != null && DebugBridge.isNetworkTraceEnabled()) {
             Log.i("FeurResponse", event + " http=" + state.status + " received=" + state.received
                     + " delivered=" + state.delivered + " removed="
@@ -106,6 +116,8 @@ public final class ResponseFilter {
         final int status;
         JsonContentFilter filter;
         long received, delivered;
+        URI uri;
+        boolean waitForOpenedReel;
 
         State(URI uri, int status, boolean hide) {
             String p = uri == null ? null : uri.getPath();

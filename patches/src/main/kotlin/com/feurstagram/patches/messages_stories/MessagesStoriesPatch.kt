@@ -620,15 +620,21 @@ val messages_storiesPatch = bytecodePatch(
         }
 
         if (isCurrentTab != null) {
+            // The Home tab argument is usually loaded right before the check; since
+            // 456.0.0.53 the inlined panel update reuses a register loaded much
+            // earlier, so the last write to that register is looked up instead.
             fun homeChecks(method: MutableMethod) = method.instructions.filter { instruction ->
                 val index = instruction.location.index
                 instruction.opcode == Opcode.INVOKE_VIRTUAL && index > 0 &&
                     methodRef((instruction as ReferenceInstruction).reference)?.let {
                         it.definingClass == tabControllerType && it.name == isCurrentTab.name
-                    } == true && method.instructions[index - 1].let { load ->
-                        load.opcode == Opcode.SGET_OBJECT &&
-                            (load as ReferenceInstruction).reference.toString() == homeTab.toString() &&
-                            (load as OneRegisterInstruction).registerA == (instruction as FiveRegisterInstruction).registerD
+                    } == true && run {
+                        val tab = (instruction as FiveRegisterInstruction).registerD
+                        val load = (index - 1 downTo 0).map { method.instructions[it] }.firstOrNull {
+                            it.opcode.setsRegister() && it is OneRegisterInstruction && it.registerA == tab
+                        }
+                        load != null && load.opcode == Opcode.SGET_OBJECT &&
+                            (load as ReferenceInstruction).reference.toString() == homeTab.toString()
                     }
             }
             // Instagram 455 moved panel enabling from onTabChanged into the swipe

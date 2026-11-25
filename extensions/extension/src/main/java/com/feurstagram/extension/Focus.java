@@ -43,6 +43,7 @@ public final class Focus {
     static final String[] SURFACES = {
             "block_feed", "block_explore", "block_reels", "block_friends_lane", "block_stories",
             "block_suggested", "block_ads", "block_notifications", "block_notes", "block_instants",
+            "block_comments",
     };
 
     static final String DEFAULT_PROFILE =

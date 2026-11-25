@@ -52,6 +52,7 @@ final class Registry {
             new Toggle("block_promotions", "Instagram promotions", true, null),
             new Toggle("block_notifications", "Notifications button", false, null),
             new Toggle("block_threads_button", "Threads button", true, null),
+            new Toggle("block_comments", "Comments", false, null),
             new Toggle("limit_following_feed", "Following feed only", false, null),
             new Toggle("show_stories_in_messages", "Stories in Messages", false, null),
             // Navigation bar
@@ -64,7 +65,11 @@ final class Registry {
             // App
             new Toggle("privacy_mode", "Privacy mode", true, null),
             new Toggle("strict_privacy_mode", "Very strict privacy", true, null),
+            new Toggle("ghost_dm_seen", "Hide DM read receipts", false, null),
+            new Toggle("ghost_typing", "Hide typing indicator", false, null),
+            new Toggle("ghost_story_views", "Hide story views", false, null),
             new Toggle("force_sdr", "Force dark (disable HDR)", true, null),
+            new Toggle("grayscale", "Grayscale", false, null),
             new Toggle("hide_toasts", "Hide Instagram popups", true, null),
             new Toggle("auto_update", "Automatic update check", true, null),
             new Toggle("beta_updates", "Early-access beta builds", false, null),
@@ -82,6 +87,9 @@ final class Registry {
             "show_stories_in_messages", // forces a navigation layout, three inbox variants
             "strict_privacy_mode",      // cuts performance data Instagram may miss
             "block_promotions",         // cancels the request; promotions may also arrive over GraphQL
+            "block_comments",           // four UI hooks found by shape (posts, Reels, stories)
+            "ghost_dm_seen",            // the chat also stays unread on this phone
+            "ghost_typing",             // composer text watcher found by its input flags
     };
 
     static boolean isExperimental(String key) {

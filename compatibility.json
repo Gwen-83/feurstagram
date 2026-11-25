@@ -24,6 +24,14 @@
       "date": "2026-11-16",
       "missingResources": [],
       "status": "ok"
+    },
+    {
+      "instagram": "456.0.0.53.78",
+      "notes": "Reference build. All 18 patches apply after adapting Stories in Messages (Home tab register loaded earlier in the panel update); every Ids.java name resolves. Not yet tested on a device.",
+      "feurstagram": "1.4.0",
+      "date": "2026-11-25",
+      "missingResources": [],
+      "status": "ok"
     }
   ]
 }

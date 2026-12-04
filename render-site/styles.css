@@ -161,7 +161,7 @@ h2 {
   color: var(--muted);
 }
 
-/* Two apps side by side. Each section sets its own accent. */
+/* Apps side by side. Each section sets its own accent. */
 .intro {
   padding: 8px 4px 0;
 }
@@ -176,6 +176,11 @@ h2 {
 .app[data-app="spotifeur"] {
   --accent: #86efac;
   --accent-strong: #22c55e;
+}
+
+.app[data-app="sportperformancelab"] {
+  --accent: #fdba74;
+  --accent-strong: #f97316;
 }
 
 .app .badge {

@@ -11,21 +11,29 @@
 // always holds the latest APK.
 const FEURSTAGRAM_BUCKET = "https://pub-8fc93b304f734838871d16cf8dfe2dc5.r2.dev";
 const SPOTIFEUR_BUCKET = "https://pub-3883f87e70a0407889afd7ce59302282.r2.dev";
+const SPORT_PERFORMANCE_LAB_BUCKET = "https://pub-a34f62aff3bf47d392d00a82125deea2.r2.dev";
+
+// version.json: { versionCode, versionName, apkUrl, sha256, releaseNotes }
+function readVersionJson(bucket) {
+  return (data) => ({
+    version: data.versionName,
+    meta: data.versionCode ? `Build ${data.versionCode}` : "",
+    url: data.apkUrl ? new URL(data.apkUrl, `${bucket}/`).href : null,
+    sha256: data.sha256,
+    notes: data.releaseNotes,
+  });
+}
 
 const apps = {
   feurstagram: {
     sources: [`${FEURSTAGRAM_BUCKET}/version.json`, "/manifests/feurstagram.json"],
     fallbackUrl: `${FEURSTAGRAM_BUCKET}/feurstagram.apk`,
-    // version.json: { versionCode, versionName, apkUrl, sha256, releaseNotes }
-    read(data) {
-      return {
-        version: data.versionName,
-        meta: data.versionCode ? `Build ${data.versionCode}` : "",
-        url: data.apkUrl ? new URL(data.apkUrl, `${FEURSTAGRAM_BUCKET}/`).href : null,
-        sha256: data.sha256,
-        notes: data.releaseNotes,
-      };
-    },
+    read: readVersionJson(FEURSTAGRAM_BUCKET),
+  },
+  sportperformancelab: {
+    sources: [`${SPORT_PERFORMANCE_LAB_BUCKET}/version.json`, "/manifests/sport-performance-lab.json"],
+    fallbackUrl: `${SPORT_PERFORMANCE_LAB_BUCKET}/sport-performance-lab.apk`,
+    read: readVersionJson(SPORT_PERFORMANCE_LAB_BUCKET),
   },
   spotifeur: {
     sources: [`${SPOTIFEUR_BUCKET}/latest.json`],
